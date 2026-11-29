@@ -166,9 +166,9 @@
       : { appearance: previewDate.getHours() >= 7 && previewDate.getHours() < 19 ? 'light' : 'dark', darkness: 0.5 };
   }
 
-  function setThemePreview(mode) {
+  function setThemePreview(mode, animate = true) {
     if (!['light', 'dark', 'automatic'].includes(mode)) return;
-    if (mode !== 'automatic') setManualTransition();
+    if (animate && mode !== 'automatic') setManualTransition();
     themePreviewMode = mode;
     const timeValue = ui.themePreviewTime ? ui.themePreviewTime.value : '19:00';
     const preview = resolvePreviewAppearance(mode, timeValue);
@@ -1092,7 +1092,7 @@
     setActiveTab(readStored(STORAGE_TAB), false);
     setWaveMode(readStored(STORAGE_MODE) === 'single' ? 'single' : 'bands');
     // setThemePreview('dark');
-    setThemePreview('light');
+    setThemePreview('light', false);
     resetCssModulations();
 
     return true;
