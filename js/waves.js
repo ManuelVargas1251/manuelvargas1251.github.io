@@ -100,6 +100,15 @@
     return { r: Number(match[1]), g: Number(match[2]), b: Number(match[3]) };
   }
 
+  function blendStop(light, dark, amount) {
+    return {
+      r: Math.round(light.r + (dark.r - light.r) * amount),
+      g: Math.round(light.g + (dark.g - light.g) * amount),
+      b: Math.round(light.b + (dark.b - light.b) * amount),
+      alpha: light.alpha + (dark.alpha - light.alpha) * amount
+    };
+  }
+
   function smoothstep(a, b, x) {
     const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
     return t * t * (3 - 2 * t);
@@ -275,28 +284,58 @@
     const crest = pastel(rgb, whiteMix);
     const current = window.getCurrentDayTheme ? window.getCurrentDayTheme().resolved : null;
     const waveEffects = current && current.effects ? current.effects.waves : {
-      crest: { source: 'accent' },
-      middle: { source: 'mix', color: [255, 255, 255], alphaScale: 0.5 },
-      base: [255, 255, 255, 0]
+      darkness: 0,
+      light: {
+        crest: { source: 'accent' },
+        middle: { source: 'mix', color: [255, 255, 255], alphaScale: 0.5 },
+        base: [255, 255, 255, 0]
+      },
+      dark: {
+        crest: { source: 'mix', color: [7, 12, 18], alphaScale: 0.82 },
+        middle: {
+          source: 'gradient-end',
+          mixTarget: [9, 18, 26],
+          mixAmount: 0.48,
+          alphaScale: 0.68
+        },
+        base: [10, 18, 25, 0]
+      }
     };
+    const darkness = waveEffects.darkness || 0;
     const gradientEnd = parseRgb(current ? current.gradient.end : '#0a1219');
     const baseline = playerTopPx;
     const curve = curvePath(arr, weight, maxHeight);
     const a = MAX_ALPHA * alphaScale;
     const gradient = ctx.createLinearGradient(0, curve.top, 0, baseline);
-    if (waveEffects.crest.source === 'accent') {
-      gradient.addColorStop(0, `rgba(${crest.r}, ${crest.g}, ${crest.b}, ${a.toFixed(3)})`);
-    } else {
-      gradient.addColorStop(0, `rgba(${waveEffects.crest.color[0]}, ${waveEffects.crest.color[1]}, ${waveEffects.crest.color[2]}, ${(a * waveEffects.crest.alphaScale).toFixed(3)})`);
-    }
-    if (waveEffects.middle.source === 'gradient-end') {
-      const mix = waveEffects.middle.mixAmount;
-      const target = waveEffects.middle.mixTarget;
-      gradient.addColorStop(0.5, `rgba(${Math.round(gradientEnd.r * mix + target[0] * (1 - mix))}, ${Math.round(gradientEnd.g * mix + target[1] * (1 - mix))}, ${Math.round(gradientEnd.b * mix + target[2] * (1 - mix))}, ${(a * waveEffects.middle.alphaScale).toFixed(3)})`);
-    } else {
-      gradient.addColorStop(0.5, `rgba(${waveEffects.middle.color.join(', ')}, ${(a * waveEffects.middle.alphaScale).toFixed(3)})`);
-    }
-    gradient.addColorStop(1, `rgba(${waveEffects.base.join(', ')})`);
+    const lightCrest = { r: crest.r, g: crest.g, b: crest.b, alpha: a };
+    const lightMiddle = { r: 255, g: 255, b: 255, alpha: a * 0.5 };
+    const lightBase = { r: 255, g: 255, b: 255, alpha: 0 };
+    const darkProfile = waveEffects.dark || waveEffects.light;
+    const darkCrest = darkProfile.crest;
+    const darkMiddle = darkProfile.middle;
+    const darkBodyMix = darkMiddle.mixAmount;
+    const darkBodyTarget = darkMiddle.mixTarget;
+    const darkStops = {
+      crest: {
+        r: darkCrest.color[0],
+        g: darkCrest.color[1],
+        b: darkCrest.color[2],
+        alpha: a * darkCrest.alphaScale
+      },
+      middle: {
+        r: Math.round(gradientEnd.r * darkBodyMix + darkBodyTarget[0] * (1 - darkBodyMix)),
+        g: Math.round(gradientEnd.g * darkBodyMix + darkBodyTarget[1] * (1 - darkBodyMix)),
+        b: Math.round(gradientEnd.b * darkBodyMix + darkBodyTarget[2] * (1 - darkBodyMix)),
+        alpha: a * darkMiddle.alphaScale
+      },
+      base: { r: darkProfile.base[0], g: darkProfile.base[1], b: darkProfile.base[2], alpha: darkProfile.base[3] }
+    };
+    const crestStop = blendStop(lightCrest, darkStops.crest, darkness);
+    const middleStop = blendStop(lightMiddle, darkStops.middle, darkness);
+    const baseStop = blendStop(lightBase, darkStops.base, darkness);
+    gradient.addColorStop(0, `rgba(${crestStop.r}, ${crestStop.g}, ${crestStop.b}, ${crestStop.alpha.toFixed(3)})`);
+    gradient.addColorStop(0.5, `rgba(${middleStop.r}, ${middleStop.g}, ${middleStop.b}, ${middleStop.alpha.toFixed(3)})`);
+    gradient.addColorStop(1, `rgba(${baseStop.r}, ${baseStop.g}, ${baseStop.b}, ${baseStop.alpha.toFixed(3)})`);
     ctx.fillStyle = gradient;
     ctx.fill(curve.path);
   }

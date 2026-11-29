@@ -29,6 +29,7 @@
 @property --day-color { syntax: '<color>'; inherits: true; initial-value: #777777; }
 @property --gradient-angle { syntax: '<angle>'; inherits: true; initial-value: 135deg; }
 @property --aurora-pos-a { syntax: '<percentage>'; inherits: true; initial-value: 50%; }
+@property --theme-darkness { syntax: '<number>'; inherits: true; initial-value: 0; }
 
 
 /* ==========================================================================
@@ -36,65 +37,66 @@
    ========================================================================== */
 :root {
   color-scheme: light;
-  --theme-text-primary: #222;
-  --theme-text-secondary: #777;
-  --theme-text-muted: #888;
-  --theme-text-body: #777;
-  --theme-text-surface: #222;
-  --theme-text-metric: #1a252f;
-  --theme-text-soft: #777;
-  --theme-text-active-surface: #222;
+  --theme-darkness: 0;
+  --theme-light-weight: calc((1 - var(--theme-darkness)) * 100%);
+  --theme-dark-weight: calc(var(--theme-darkness) * 100%);
+  --theme-text-primary: color-mix(in srgb, #222 var(--theme-light-weight), #edf6f4 var(--theme-dark-weight));
+  --theme-text-secondary: color-mix(in srgb, #777 var(--theme-light-weight), #d2e2df var(--theme-dark-weight));
+  --theme-text-muted: color-mix(in srgb, #888 var(--theme-light-weight), #adc0bd var(--theme-dark-weight));
+  --theme-text-body: color-mix(in srgb, #777 var(--theme-light-weight), #d7e7e5 var(--theme-dark-weight));
+  --theme-text-surface: color-mix(in srgb, #222 var(--theme-light-weight), #dcebea var(--theme-dark-weight));
+  --theme-text-metric: color-mix(in srgb, #1a252f var(--theme-light-weight), #e1eeec var(--theme-dark-weight));
+  --theme-text-soft: color-mix(in srgb, #777 var(--theme-light-weight), #b7c9c6 var(--theme-dark-weight));
+  --theme-text-active-surface: color-mix(in srgb, #222 var(--theme-light-weight), #edf8f6 var(--theme-dark-weight));
   --theme-text-on-active: #ffffff;
-  --theme-surface-glass: rgba(255, 255, 255, 0.55);
-  --theme-surface-glass-strong: rgba(255, 255, 255, 0.92);
-  --theme-surface-control: rgba(0, 0, 0, 0.04);
-  --theme-surface-control-hover: rgba(0, 0, 0, 0.08);
-  --theme-surface-control-active: #ffffff;
-  --theme-surface-subtle: rgba(0, 0, 0, 0.03);
-  --theme-surface-input: rgba(255, 255, 255, 0.92);
-  --theme-surface-nav-toggle: rgba(255, 255, 255, 0.7);
-  --theme-border: rgba(0, 0, 0, 0.08);
-  --theme-border-control: rgba(0, 0, 0, 0.08);
-  --theme-border-nav-hover: rgba(0, 0, 0, 0.25);
-  --theme-border-strong: rgba(0, 0, 0, 0.1);
-  --theme-shadow: rgba(0, 0, 0, 0.12);
+  --theme-surface-glass: color-mix(in srgb, rgba(255, 255, 255, 0.55) var(--theme-light-weight), rgba(14, 31, 36, 0.84) var(--theme-dark-weight));
+  --theme-surface-glass-strong: color-mix(in srgb, rgba(255, 255, 255, 0.92) var(--theme-light-weight), rgba(14, 31, 36, 0.92) var(--theme-dark-weight));
+  --theme-surface-control: color-mix(in srgb, rgba(0, 0, 0, 0.04) var(--theme-light-weight), rgba(238, 249, 247, 0.06) var(--theme-dark-weight));
+  --theme-surface-control-hover: color-mix(in srgb, rgba(0, 0, 0, 0.08) var(--theme-light-weight), rgba(238, 249, 247, 0.1) var(--theme-dark-weight));
+  --theme-surface-control-active: color-mix(in srgb, #ffffff var(--theme-light-weight), rgba(238, 249, 247, 0.14) var(--theme-dark-weight));
+  --theme-surface-subtle: color-mix(in srgb, rgba(0, 0, 0, 0.03) var(--theme-light-weight), rgba(238, 249, 247, 0.11) var(--theme-dark-weight));
+  --theme-surface-input: color-mix(in srgb, rgba(255, 255, 255, 0.92) var(--theme-light-weight), rgba(238, 249, 247, 0.12) var(--theme-dark-weight));
+  --theme-surface-nav-toggle: color-mix(in srgb, rgba(255, 255, 255, 0.7) var(--theme-light-weight), rgba(14, 31, 36, 0.82) var(--theme-dark-weight));
+  --theme-border: color-mix(in srgb, rgba(0, 0, 0, 0.08) var(--theme-light-weight), rgba(225, 246, 242, 0.15) var(--theme-dark-weight));
+  --theme-border-control: color-mix(in srgb, rgba(0, 0, 0, 0.08) var(--theme-light-weight), rgba(238, 249, 247, 0.12) var(--theme-dark-weight));
+  --theme-border-nav-hover: color-mix(in srgb, rgba(0, 0, 0, 0.25) var(--theme-light-weight), rgba(225, 246, 242, 0.28) var(--theme-dark-weight));
+  --theme-border-strong: color-mix(in srgb, rgba(0, 0, 0, 0.1) var(--theme-light-weight), rgba(238, 249, 247, 0.18) var(--theme-dark-weight));
+  --theme-shadow: color-mix(in srgb, rgba(0, 0, 0, 0.12) var(--theme-light-weight), rgba(0, 0, 0, 0.32) var(--theme-dark-weight));
   transition: --gradient-start 0.6s ease-in-out,
               --day-tint 0.6s ease-in-out,
               --gradient-end 0.6s ease-in-out,
-              --day-color 0.6s ease-in-out;
+              --day-color 0.6s ease-in-out,
+              --theme-darkness 0.6s ease-in-out;
+}
+
+:root.is-manual-transition {
+  transition:
+    --gradient-start 3s linear,
+    --day-tint 0s linear,
+    --gradient-end 3s linear,
+    --day-color 3s linear,
+    --theme-darkness 3s linear;
 }
 
 /* JS lerp controls 60fps modulation for --day-tint while audio is actively playing */
 :root.audio-reactive {
   transition: --gradient-start 0.6s ease-in-out,
               --gradient-end 0.6s ease-in-out,
-              --day-color 0.6s ease-in-out;
+              --day-color 0.6s ease-in-out,
+              --theme-darkness 0.6s ease-in-out;
+}
+
+:root.audio-reactive.is-manual-transition {
+  transition:
+    --gradient-start 3s linear,
+    --day-tint 0s linear,
+    --gradient-end 3s linear,
+    --day-color 3s linear,
+    --theme-darkness 3s linear;
 }
 
 :root[data-theme-appearance="dark"] {
   color-scheme: dark;
-  --theme-text-primary: #edf6f4;
-  --theme-text-secondary: #d2e2df;
-  --theme-text-muted: #adc0bd;
-  --theme-text-body: #d7e7e5;
-  --theme-text-surface: #dcebea;
-  --theme-text-metric: #e1eeec;
-  --theme-text-soft: #b7c9c6;
-  --theme-text-active-surface: #edf8f6;
-  --theme-text-on-active: #ffffff;
-  --theme-surface-glass: rgba(14, 31, 36, 0.84);
-  --theme-surface-glass-strong: rgba(14, 31, 36, 0.92);
-  --theme-surface-control: rgba(238, 249, 247, 0.06);
-  --theme-surface-control-hover: rgba(238, 249, 247, 0.1);
-  --theme-surface-control-active: rgba(238, 249, 247, 0.14);
-  --theme-surface-subtle: rgba(238, 249, 247, 0.11);
-  --theme-surface-input: rgba(238, 249, 247, 0.12);
-  --theme-surface-nav-toggle: rgba(14, 31, 36, 0.82);
-  --theme-border: rgba(225, 246, 242, 0.15);
-  --theme-border-control: rgba(238, 249, 247, 0.12);
-  --theme-border-nav-hover: rgba(225, 246, 242, 0.28);
-  --theme-border-strong: rgba(238, 249, 247, 0.18);
-  --theme-shadow: rgba(0, 0, 0, 0.32);
 }
 
 
@@ -110,16 +112,16 @@ body {
   font-size: 18px;
   line-height: 1.6;
   overflow: hidden;
-  /* Crisp three-color gradient: the day-tint band is a fixed 12% wide */
-  background: linear-gradient(
-    var(--gradient-angle, 135deg),
-    var(--gradient-start, #e1f2fb) 0%,
-    var(--day-tint, #f7e8f0) calc(var(--aurora-pos-a, 50%) - 6%),
-    var(--day-tint, #f7e8f0) calc(var(--aurora-pos-a, 50%) + 6%),
-    var(--gradient-end, #e3f6f0) 100%
-  );
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
+  /* Three-color gradient with a feathered center stop to avoid a visible band */
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.025' filter='url(%23n)'/%3E%3C/svg%3E") repeat,
+    linear-gradient(
+      var(--gradient-angle, 135deg),
+      var(--gradient-start, #e1f2fb) 0%,
+      var(--gradient-end, #e3f6f0) 100%
+    );
+  background-size: 160px 160px, 100% 100%;
+  background-repeat: repeat, no-repeat;
   background-attachment: fixed;
   min-height: 100vh;  /* Fallback */
   min-height: 100dvh; /* Dynamic viewport */
@@ -1634,9 +1636,10 @@ footer small {
 }
 
 [data-theme-appearance="dark"] .theme-preview-time input {
-  background: var(--theme-surface-input);
+  background: rgba(10, 25, 30, 0.82);
   border-color: var(--theme-border-strong);
-  color: var(--theme-text-primary);
+  color: #edf6f4;
+  color-scheme: dark;
 }
 
 [data-theme-appearance="dark"] .metric-label,

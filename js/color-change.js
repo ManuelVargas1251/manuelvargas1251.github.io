@@ -69,10 +69,58 @@ function getDayTheme(dayIndex, appearance = 'light') {
   return day && day[appearance] ? day[appearance] : dayThemes[0].light;
 }
 
-function getResolvedDayTheme(dayIndex, appearance = 'light') {
+function getResolvedDayTheme(dayIndex, appearance = 'light', darkness) {
   const appearanceKey = appearanceEffects[appearance] ? appearance : 'light';
-  const theme = getDayTheme(dayIndex, appearanceKey);
-  return { dayIndex, appearance: appearanceKey, ...theme, effects: appearanceEffects[appearanceKey] };
+  const amount = typeof darkness === 'number'
+    ? Math.min(1, Math.max(0, darkness))
+    : appearanceKey === 'dark' ? 1 : 0;
+  const light = getDayTheme(dayIndex, 'light');
+  const dark = getDayTheme(dayIndex, 'dark');
+  const mixColor = (from, to) => interpolateHexColor(from, to, amount);
+  const tint = {
+    mixTarget: {
+      r: 255,
+      g: 255,
+      b: 255
+    },
+    mixAmount: lerpNumber(appearanceEffects.light.tint.mixAmount, appearanceEffects.dark.tint.mixAmount, amount),
+    alphaScale: lerpNumber(1 / appearanceEffects.light.tint.alphaDivisor, appearanceEffects.dark.tint.alphaScale, amount)
+  };
+  const theme = {
+    accent: mixColor(light.accent, dark.accent),
+    gradient: {
+      start: mixColor(light.gradient.start, dark.gradient.start),
+      end: mixColor(light.gradient.end, dark.gradient.end)
+    }
+  };
+  const startRgb = hexToRgb(theme.gradient.start);
+  const endRgb = hexToRgb(theme.gradient.end);
+  const accentRgb = hexToRgb(theme.accent);
+  const tintRgb = {
+    r: Math.round(lerpNumber(accentRgb.r, (startRgb.r + endRgb.r) / 2, 0.72)),
+    g: Math.round(lerpNumber(accentRgb.g, (startRgb.g + endRgb.g) / 2, 0.72)),
+    b: Math.round(lerpNumber(accentRgb.b, (startRgb.b + endRgb.b) / 2, 0.72))
+  };
+  theme.gradient.middle = `#${[tintRgb.r, tintRgb.g, tintRgb.b]
+    .map(channel => channel.toString(16).padStart(2, '0'))
+    .join('')}`;
+  return {
+    dayIndex,
+    appearance: amount >= 0.5 ? 'dark' : 'light',
+    darkness: amount,
+    ...theme,
+    effects: {
+      browserColor: appearanceEffects.dark.browserColor === 'gradient-start' && amount === 1
+        ? theme.gradient.start
+        : mixColor('#ffffff', dark.gradient.start, amount),
+      tint,
+      waves: {
+        darkness: amount,
+        light: appearanceEffects.light.waves,
+        dark: appearanceEffects.dark.waves
+      }
+    }
+  };
 }
 
 function resolveAppearance(appearance) {
@@ -81,7 +129,8 @@ function resolveAppearance(appearance) {
 
 let currentDayIndex = new Date().getDay();
 let currentAppearance = 'light';
-let currentResolvedTheme = getResolvedDayTheme(currentDayIndex, currentAppearance);
+let currentDarkness = 0;
+let currentResolvedTheme = getResolvedDayTheme(currentDayIndex, currentAppearance, currentDarkness);
 
 function hexToRgba(hex, alpha) {
   let cleanHex = hex.replace('#', '');
@@ -91,16 +140,69 @@ function hexToRgba(hex, alpha) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-function applyDayTheme(dayIndex, appearance) {
+function smoothstep(value) {
+  const clamped = Math.min(1, Math.max(0, value));
+  return clamped * clamped * (3 - 2 * clamped);
+}
+
+function lerpNumber(from, to, amount) {
+  return from + (to - from) * amount;
+}
+
+function hexToRgb(hex) {
+  const cleanHex = hex.replace('#', '');
+  return {
+    r: parseInt(cleanHex.substring(0, 2), 16),
+    g: parseInt(cleanHex.substring(2, 4), 16),
+    b: parseInt(cleanHex.substring(4, 6), 16)
+  };
+}
+
+function interpolateHexColor(from, to, amount) {
+  const start = hexToRgb(from);
+  const end = hexToRgb(to);
+  const channel = (a, b) => Math.round(lerpNumber(a, b, amount)).toString(16).padStart(2, '0');
+  return `#${channel(start.r, end.r)}${channel(start.g, end.g)}${channel(start.b, end.b)}`;
+}
+
+function resolveAppearanceSchedule(time) {
+  const date = time instanceof Date ? time : new Date(time);
+  const minute = date.getHours() * 60 + date.getMinutes();
+  let darkness = 0;
+
+  if (minute < 6 * 60) {
+    darkness = 1;
+  } else if (minute < 7 * 60) {
+    darkness = 1 - smoothstep((minute - 6 * 60) / 60);
+  } else if (minute >= 18 * 60 && minute < 19 * 60) {
+    darkness = smoothstep((minute - 18 * 60) / 60);
+  } else if (minute >= 19 * 60) {
+    darkness = 1;
+  }
+
+  return {
+    appearance: darkness >= 0.5 ? 'dark' : 'light',
+    darkness,
+    transition: darkness > 0 && darkness < 1
+  };
+}
+
+function applyDayTheme(dayIndex, appearance, darkness) {
   const today = typeof dayIndex === 'number' ? dayIndex : new Date().getDay(); // 0-6
+  const hasExplicitAppearance = appearance === 'light' || appearance === 'dark';
   const nextAppearance = resolveAppearance(appearance);
-  const resolvedTheme = getResolvedDayTheme(today, nextAppearance);
-  const theme = getDayTheme(today, nextAppearance);
-  const activeColor = theme.accent;
-  const gradient = theme.gradient;
+  const nextDarkness = typeof darkness === 'number'
+    ? Math.min(1, Math.max(0, darkness))
+    : hasExplicitAppearance
+      ? nextAppearance === 'dark' ? 1 : 0
+      : currentDarkness;
+  const resolvedTheme = getResolvedDayTheme(today, nextAppearance, nextDarkness);
+  const activeColor = resolvedTheme.accent;
+  const gradient = resolvedTheme.gradient;
 
   currentDayIndex = today;
   currentAppearance = nextAppearance;
+  currentDarkness = nextDarkness;
   currentResolvedTheme = resolvedTheme;
 
   // Target all links inside the header (both the title and Projects/Contact)
@@ -116,16 +218,16 @@ function applyDayTheme(dayIndex, appearance) {
   document.documentElement.style.setProperty('--day-tint', softTint);
   document.documentElement.style.setProperty('--gradient-end', gradient.end);
   document.documentElement.style.setProperty('--day-color', activeColor);
-  document.documentElement.dataset.themeAppearance = nextAppearance;
+  document.documentElement.dataset.themeAppearance = resolvedTheme.appearance;
   document.documentElement.dataset.themeDay = String(today);
+  document.documentElement.dataset.themeTransition = nextDarkness.toFixed(3);
+  document.documentElement.style.setProperty('--theme-darkness', nextDarkness.toFixed(3));
   const themeColor = document.querySelector('meta[name="theme-color"]');
   if (themeColor) {
-    themeColor.content = resolvedTheme.effects.browserColor === 'gradient-start'
-      ? gradient.start
-      : resolvedTheme.effects.browserColor;
+    themeColor.content = resolvedTheme.effects.browserColor;
   }
   window.dispatchEvent(new CustomEvent('daythemechange', {
-    detail: { dayIndex: today, appearance: nextAppearance }
+    detail: { dayIndex: today, appearance: resolvedTheme.appearance, darkness: nextDarkness }
   }));
 }
 
@@ -134,8 +236,9 @@ if (typeof window !== 'undefined') {
   window.dayThemes = dayThemes;
   window.getDayTheme = getDayTheme;
   window.getResolvedDayTheme = getResolvedDayTheme;
+  window.resolveAppearanceSchedule = resolveAppearanceSchedule;
   window.getCurrentDayTheme = function () {
-    return { dayIndex: currentDayIndex, appearance: currentAppearance, resolved: currentResolvedTheme };
+    return { dayIndex: currentDayIndex, appearance: currentAppearance, darkness: currentDarkness, resolved: currentResolvedTheme };
   };
 }
 

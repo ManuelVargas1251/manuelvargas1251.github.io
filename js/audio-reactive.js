@@ -133,22 +133,49 @@
   const STORAGE_TAB = 'inspector-tab';
   const STORAGE_MODE = 'inspector-wave-mode';
   let themePreviewMode = 'light';
+  let manualTransitionTimer = null;
+  let manualTintFrame = null;
+
+  function setManualTransition() {
+    document.documentElement.classList.add('is-manual-transition');
+    window.clearTimeout(manualTransitionTimer);
+    if (manualTintFrame) cancelAnimationFrame(manualTintFrame);
+    const startedAt = performance.now();
+    const updateManualTint = function (now) {
+      const elapsed = now - startedAt;
+      const dayInfo = getActiveDayInfo();
+      document.documentElement.style.setProperty('--day-tint', pastelTint(dayInfo.rgb, currentAlpha));
+      if (elapsed < 3050) {
+        manualTintFrame = requestAnimationFrame(updateManualTint);
+      } else {
+        manualTintFrame = null;
+      }
+    };
+    manualTintFrame = requestAnimationFrame(updateManualTint);
+    manualTransitionTimer = window.setTimeout(function () {
+      document.documentElement.classList.remove('is-manual-transition');
+    }, 3050);
+  }
 
   function resolvePreviewAppearance(mode, timeValue) {
-    if (mode !== 'automatic') return mode;
+    if (mode !== 'automatic') return { appearance: mode, darkness: mode === 'dark' ? 1 : 0 };
     const parts = String(timeValue || '19:00').split(':').map(Number);
-    const hour = parts.length ? parts[0] : 19;
-    return hour >= 7 && hour < 19 ? 'light' : 'dark';
+    const previewDate = new Date(2000, 0, 1, parts[0] || 0, parts[1] || 0);
+    return window.resolveAppearanceSchedule
+      ? window.resolveAppearanceSchedule(previewDate)
+      : { appearance: previewDate.getHours() >= 7 && previewDate.getHours() < 19 ? 'light' : 'dark', darkness: 0.5 };
   }
 
   function setThemePreview(mode) {
     if (!['light', 'dark', 'automatic'].includes(mode)) return;
+    if (mode !== 'automatic') setManualTransition();
     themePreviewMode = mode;
     const timeValue = ui.themePreviewTime ? ui.themePreviewTime.value : '19:00';
-    const appearance = resolvePreviewAppearance(mode, timeValue);
+    const preview = resolvePreviewAppearance(mode, timeValue);
+    const appearance = preview.appearance;
     const current = window.getCurrentDayTheme ? window.getCurrentDayTheme() : { dayIndex: new Date().getDay() };
 
-    if (window.applyDayTheme) window.applyDayTheme(current.dayIndex, appearance);
+    if (window.applyDayTheme) window.applyDayTheme(current.dayIndex, appearance, preview.darkness);
 
     ui.themePreviewBtns.forEach(function (btn) {
       const active = btn.dataset.themePreview === mode;
@@ -160,7 +187,9 @@
       const modeLabel = mode.charAt(0).toUpperCase() + mode.slice(1);
       const resolvedLabel = appearance.charAt(0).toUpperCase() + appearance.slice(1);
       ui.themePreviewStatus.textContent = mode === 'automatic'
-        ? `Automatic · ${resolvedLabel} at ${timeValue}`
+        ? preview.transition
+          ? `Automatic · Transition ${Math.round(preview.darkness * 100)}% at ${timeValue}`
+          : `Automatic · ${resolvedLabel} at ${timeValue}`
         : `${modeLabel} · ${resolvedLabel === 'Light' ? 'Current page' : 'Preview'}`;
     }
   }
@@ -220,16 +249,30 @@
    */
   function pastelTint(rgb, weight) {
     const current = window.getCurrentDayTheme ? window.getCurrentDayTheme().resolved : null;
-    const tint = current && current.effects ? current.effects.tint : {
+    const state = window.getCurrentDayTheme ? window.getCurrentDayTheme() : null;
+    const manual = document.documentElement.classList.contains('is-manual-transition');
+    const darkness = manual
+      ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--theme-darkness')) || 0
+      : state ? state.darkness : 0;
+    const blended = state && window.getResolvedDayTheme
+      ? window.getResolvedDayTheme(state.dayIndex, 'light', darkness)
+      : null;
+    const tintRgb = blended ? parseColorToRgb(blended.accent) : { r: rgb.r, g: rgb.g, b: rgb.b };
+    const tint = current && blended ? blended.effects.tint : {
       mixTarget: { r: 255, g: 255, b: 255 },
       mixAmount: TINT_WHITE_MIX,
-      alphaDivisor: 1 - TINT_WHITE_MIX
+      alphaScale: 1 / (1 - TINT_WHITE_MIX)
     };
     const mix = (c, target) => Math.round(c * (1 - tint.mixAmount) + target * tint.mixAmount);
-    const a = Math.min(1, tint.alphaScale !== undefined
-      ? weight * tint.alphaScale
-      : weight / tint.alphaDivisor);
-    return `rgba(${mix(rgb.r, tint.mixTarget.r)}, ${mix(rgb.g, tint.mixTarget.g)}, ${mix(rgb.b, tint.mixTarget.b)}, ${a.toFixed(3)})`;
+    const a = Math.min(1, weight * tint.alphaScale);
+    const pastel = {
+      r: mix(tintRgb.r, tint.mixTarget.r),
+      g: mix(tintRgb.g, tint.mixTarget.g),
+      b: mix(tintRgb.b, tint.mixTarget.b)
+    };
+    const surface = getComputedStyle(document.documentElement).getPropertyValue('--gradient-start').trim();
+    const surfaceRgb = parseColorToRgb(surface) || { r: 255, g: 255, b: 255 };
+    return `rgb(${Math.round(pastel.r * (0.32 + a) + surfaceRgb.r * (0.68 - a))}, ${Math.round(pastel.g * (0.32 + a) + surfaceRgb.g * (0.68 - a))}, ${Math.round(pastel.b * (0.32 + a) + surfaceRgb.b * (0.68 - a))})`;
   }
 
   /**
