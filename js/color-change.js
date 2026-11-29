@@ -93,6 +93,17 @@ function getResolvedDayTheme(dayIndex, appearance = 'light', darkness) {
       end: mixColor(light.gradient.end, dark.gradient.end)
     }
   };
+  const startRgb = hexToRgb(theme.gradient.start);
+  const endRgb = hexToRgb(theme.gradient.end);
+  const accentRgb = hexToRgb(theme.accent);
+  const tintRgb = {
+    r: Math.round(lerpNumber(accentRgb.r, (startRgb.r + endRgb.r) / 2, 0.72)),
+    g: Math.round(lerpNumber(accentRgb.g, (startRgb.g + endRgb.g) / 2, 0.72)),
+    b: Math.round(lerpNumber(accentRgb.b, (startRgb.b + endRgb.b) / 2, 0.72))
+  };
+  theme.gradient.middle = `#${[tintRgb.r, tintRgb.g, tintRgb.b]
+    .map(channel => channel.toString(16).padStart(2, '0'))
+    .join('')}`;
   return {
     dayIndex,
     appearance: amount >= 0.5 ? 'dark' : 'light',

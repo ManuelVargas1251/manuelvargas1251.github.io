@@ -112,16 +112,16 @@ body {
   font-size: 18px;
   line-height: 1.6;
   overflow: hidden;
-  /* Crisp three-color gradient: the day-tint band is a fixed 12% wide */
-  background: linear-gradient(
-    var(--gradient-angle, 135deg),
-    var(--gradient-start, #e1f2fb) 0%,
-    var(--day-tint, #f7e8f0) calc(var(--aurora-pos-a, 50%) - 6%),
-    var(--day-tint, #f7e8f0) calc(var(--aurora-pos-a, 50%) + 6%),
-    var(--gradient-end, #e3f6f0) 100%
-  );
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
+  /* Three-color gradient with a feathered center stop to avoid a visible band */
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.025' filter='url(%23n)'/%3E%3C/svg%3E") repeat,
+    linear-gradient(
+      var(--gradient-angle, 135deg),
+      var(--gradient-start, #e1f2fb) 0%,
+      var(--gradient-end, #e3f6f0) 100%
+    );
+  background-size: 160px 160px, 100% 100%;
+  background-repeat: repeat, no-repeat;
   background-attachment: fixed;
   min-height: 100vh;  /* Fallback */
   min-height: 100dvh; /* Dynamic viewport */

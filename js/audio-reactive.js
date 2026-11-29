@@ -265,7 +265,14 @@
     };
     const mix = (c, target) => Math.round(c * (1 - tint.mixAmount) + target * tint.mixAmount);
     const a = Math.min(1, weight * tint.alphaScale);
-    return `rgba(${mix(tintRgb.r, tint.mixTarget.r)}, ${mix(tintRgb.g, tint.mixTarget.g)}, ${mix(tintRgb.b, tint.mixTarget.b)}, ${a.toFixed(3)})`;
+    const pastel = {
+      r: mix(tintRgb.r, tint.mixTarget.r),
+      g: mix(tintRgb.g, tint.mixTarget.g),
+      b: mix(tintRgb.b, tint.mixTarget.b)
+    };
+    const surface = getComputedStyle(document.documentElement).getPropertyValue('--gradient-start').trim();
+    const surfaceRgb = parseColorToRgb(surface) || { r: 255, g: 255, b: 255 };
+    return `rgb(${Math.round(pastel.r * (0.32 + a) + surfaceRgb.r * (0.68 - a))}, ${Math.round(pastel.g * (0.32 + a) + surfaceRgb.g * (0.68 - a))}, ${Math.round(pastel.b * (0.32 + a) + surfaceRgb.b * (0.68 - a))})`;
   }
 
   /**
