@@ -52,18 +52,13 @@
 
   // Module state
   let audio = null;
-  let audioCtx = null;
-  let analyser = null;
-  let sourceNode = null;
-  let dataArray = null;
-  let bufferLength = 0;
-  // Separate high-resolution analyser for the spectrum (same AudioContext and source)
-  let spectrumAnalyser = null;
-  let spectrumData = null;
+  const audioEngine = window.AudioEngine.create({
+    disabled: audioReactiveDisabled,
+    minDecibels: ANALYSER_MIN_DB,
+    maxDecibels: ANALYSER_MAX_DB
+  });
   let soloBand = null;
-  let soloGains = null;
 
-  let isInitialized = false;
   let isLoopRunning = false;
   let animationFrameId = null;
   let isEnabled = true;
@@ -84,51 +79,7 @@
   const motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   let prefersReducedMotion = motionQuery ? motionQuery.matches : false;
 
-  // Audio Inspector DOM element cache
-  const ui = {
-    panel: null,
-    status: null,
-    sourceBadge: null,
-    closeBtn: null,
-    tabs: [],
-    tabPanels: {},
-    modeBtns: [],
-    soloBtns: [],
-    soloStatus: null,
-    waveBassPct: null,
-    waveBassBar: null,
-    waveMidPct: null,
-    waveMidBar: null,
-    waveHighPct: null,
-    waveHighBar: null,
-    fftSize: null,
-    sampleRate: null,
-    waveBars: null,
-    waveLayout: null,
-    waveMode: null,
-    loudnessDb: null,
-    loudnessPct: null,
-    loudnessBar: null,
-    bassDb: null,
-    bassPct: null,
-    bassBar: null,
-    tintAlpha: null,
-    colorSwatch: null,
-    dayColor: null,
-    pulseRadius: null,
-    pulseXy: null,
-    gradientAngle: null,
-    angleNeedle: null,
-    gradientPos: null,
-    bgScale: null,
-    audioContext: null
-  };
-
-  // Inspector tab state; the body only updates for the open panel's active tab
-  let activeTab = 'waves';
-  let lastInspectorArgs = null;
-  const STORAGE_TAB = 'inspector-tab';
-  const STORAGE_MODE = 'inspector-wave-mode';
+  let inspector = null;
   let themePreview = null;
 
   /**
@@ -136,16 +87,6 @@
    */
   function lerp(start, end, factor) {
     return start + (end - start) * factor;
-  }
-
-  /**
-   * Convert normalized level [0..1] to real-world audio engineering dBFS:
-   * dB = 20 * log10(amplitude), clamped at -60 dBFS noise floor.
-   */
-  function toDbFs(normalized) {
-    if (normalized <= 0.005) return '-∞ dBFS';
-    const db = Math.max(-60, 20 * Math.log10(normalized));
-    return `${db.toFixed(1)} dBFS`;
   }
 
   /**
@@ -242,106 +183,18 @@
    * Safely resume AudioContext if suspended
    */
   function ensureAudioContextResumed() {
-    if (audioCtx && audioCtx.state === 'suspended') {
-      audioCtx.resume().catch(function (err) {
-        console.warn('[AudioReactive] Failed to resume AudioContext:', err);
-      });
-    }
+    audioEngine.resume();
   }
 
   /**
    * Initialize Web Audio API components once on user interaction
    */
   function initAudioContext() {
-    if (audioReactiveDisabled) return false;
-    if (isInitialized) {
-      ensureAudioContextResumed();
-      return true;
-    }
-
     if (!audio) {
       audio = document.getElementById('site-audio-player');
       if (!audio) return false;
     }
-
-    // Ensure crossOrigin is set for live stream CORS headers
-    if (!audio.crossOrigin) {
-      audio.crossOrigin = 'anonymous';
-    }
-
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) {
-      console.warn('[AudioReactive] Web Audio API not supported in this browser.');
-      return false;
-    }
-
-    try {
-      audioCtx = new AudioContextClass();
-
-      // AnalyserNode configuration: fftSize = 128 (64 frequency bins)
-      analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 128;
-
-      // Calibrated dynamic range for broadcast / normalized streams:
-      // -75 dBFS noise floor to -10 dBFS peak ceiling prevents clipping
-      analyser.minDecibels = ANALYSER_MIN_DB;
-      analyser.maxDecibels = ANALYSER_MAX_DB;
-      analyser.smoothingTimeConstant = 0.5;
-
-      bufferLength = analyser.frequencyBinCount;
-      dataArray = new Uint8Array(bufferLength);
-
-      // Prevent calling createMediaElementSource twice on same element
-      if (audio.__mediaSourceNode) {
-        sourceNode = audio.__mediaSourceNode;
-      } else {
-        sourceNode = audioCtx.createMediaElementSource(audio);
-        audio.__mediaSourceNode = sourceNode;
-      }
-
-      // Analysis stays before the output filters so all waves remain responsive while soloed.
-      sourceNode.connect(analyser);
-      soloGains = {};
-      ['full', 'bass', 'mid', 'high'].forEach(function (band) {
-        const gain = audioCtx.createGain();
-        gain.gain.value = band === 'full' ? 1 : 0;
-        soloGains[band] = gain;
-        gain.connect(audioCtx.destination);
-        let last = analyser;
-        if (band === 'bass' || band === 'mid') {
-          const lowpass = audioCtx.createBiquadFilter();
-          lowpass.type = 'lowpass';
-          lowpass.frequency.value = band === 'bass' ? 250 : 2500;
-          lowpass.Q.value = Math.SQRT1_2;
-          last.connect(lowpass);
-          last = lowpass;
-        }
-        if (band === 'high' || band === 'mid') {
-          const highpass = audioCtx.createBiquadFilter();
-          highpass.type = 'highpass';
-          highpass.frequency.value = band === 'high' ? 2500 : 250;
-          highpass.Q.value = Math.SQRT1_2;
-          last.connect(highpass);
-          last = highpass;
-        }
-        last.connect(gain);
-      });
-
-      spectrumAnalyser = audioCtx.createAnalyser();
-      spectrumAnalyser.fftSize = 1024;
-      spectrumAnalyser.minDecibels = -90;
-      spectrumAnalyser.maxDecibels = -20;
-      spectrumAnalyser.smoothingTimeConstant = 0.6;
-      spectrumData = new Uint8Array(spectrumAnalyser.frequencyBinCount);
-      sourceNode.connect(spectrumAnalyser);
-
-      isInitialized = true;
-      ensureAudioContextResumed();
-      return true;
-    } catch (err) {
-      console.warn('[AudioReactive] Error initializing Web Audio graph:', err);
-      return false;
-    }
+    return audioEngine.init(audio);
   }
   // Set the solo band for audio output (full, bass, mid, high)
   function setSolo(band) {
@@ -351,30 +204,10 @@
     }
     if (band && (!window.Waves || window.Waves.getMode() !== 'bands' || !initAudioContext())) return false;
     if (band === soloBand) return true;
-
-    if (soloGains) {
-      const now = audioCtx.currentTime;
-      Object.keys(soloGains).forEach(function (key) {
-        const gain = soloGains[key].gain;
-        if (gain.cancelAndHoldAtTime) {
-          gain.cancelAndHoldAtTime(now);
-        } else {
-          gain.cancelScheduledValues(now);
-          gain.setValueAtTime(gain.value, now);
-        }
-        gain.linearRampToValueAtTime(key === (band || 'full') ? 1 : 0, now + 0.08);
-      });
-    }
+    if (!audioEngine.setSolo(band)) return false;
     soloBand = band;
     if (window.Waves) window.Waves.setSolo(band);
-    ui.soloBtns.forEach(function (btn) {
-      const selected = btn.dataset.soloBand === band;
-      btn.classList.toggle('is-active', selected);
-      btn.setAttribute('aria-pressed', String(selected));
-    });
-    if (ui.soloStatus) {
-      ui.soloStatus.textContent = band ? 'Solo: ' + band.charAt(0).toUpperCase() + band.slice(1) : 'Solo off. Click a wave or use the solo buttons.';
-    }
+    if (inspector) inspector.setSolo(band);
     return true;
   }
 
@@ -398,106 +231,10 @@
    * Update the Audio Inspector in index.html
    */
   function updateInspectorUI(loudness, bass, alpha, speed, angleDeg, posPercent, phaseDeg, gain, isPlaying) {
-    lastInspectorArgs = [loudness, bass, alpha, speed, angleDeg, posPercent, phaseDeg, gain, isPlaying];
-    const dayInfo = getActiveDayInfo();
-
-    // Determine detailed playback state (buffering vs playing vs idle)
-    const isBuffering = isPlaying && audio && audio.readyState < 3 && !audio.paused;
-
-    if (ui.status) {
-      if (isBuffering) {
-        ui.status.textContent = '⏳ Buffering';
-        ui.status.className = 'inspector-status is-buffering';
-      } else if (isPlaying) {
-        ui.status.textContent = '▶ Playing';
-        ui.status.className = 'inspector-status is-active';
-      } else {
-        ui.status.textContent = '○ Idle';
-        ui.status.className = 'inspector-status';
-      }
-    }
-
-    if (ui.panel) {
-      ui.panel.classList.toggle('is-active', isPlaying && !isBuffering);
-    }
-
-    if (ui.sourceBadge) {
-      ui.sourceBadge.textContent = getAudioSourceLabel();
-    }
-
-    // Skip card updates while the panel is closed; only the active tab's cards are refreshed
-    if (!ui.panel || ui.panel.classList.contains('is-collapsed')) return;
-    if (activeTab === 'waves') {
-      updateWavesTab();
-      return;
-    }
-
-    // Loudness
-    if (ui.loudnessDb) {
-      ui.loudnessDb.textContent = toDbFs(loudness);
-    }
-    if (ui.loudnessPct) {
-      ui.loudnessPct.textContent = `${(loudness * 100).toFixed(0)}%`;
-    }
-    if (ui.loudnessBar) {
-      ui.loudnessBar.style.width = `${Math.min(100, loudness * 100).toFixed(1)}%`;
-    }
-
-    // Bass
-    if (ui.bassDb) {
-      ui.bassDb.textContent = toDbFs(bass);
-    }
-    if (ui.bassPct) {
-      ui.bassPct.textContent = `${(bass * 100).toFixed(0)}%`;
-    }
-    if (ui.bassBar) {
-      ui.bassBar.style.width = `${Math.min(100, bass * 100).toFixed(1)}%`;
-    }
-
-    // Day-Tint Alpha & Swatch
-    if (ui.tintAlpha) {
-      ui.tintAlpha.textContent = alpha.toFixed(3);
-    }
-    if (ui.colorSwatch) {
-      ui.colorSwatch.style.backgroundColor = dayInfo.hex;
-      ui.colorSwatch.style.boxShadow = `0 0 8px ${dayInfo.hex}`;
-    }
-    if (ui.dayColor) {
-      ui.dayColor.textContent = dayInfo.hex;
-      ui.dayColor.style.color = dayInfo.hex;
-    }
-
-    // Drift phase and auto-gain
-    if (ui.pulseRadius) {
-      ui.pulseRadius.textContent = `${phaseDeg.toFixed(0)}°`;
-    }
-    if (ui.pulseXy) {
-      ui.pulseXy.textContent = `Auto-gain ×${gain.toFixed(2)}`;
-    }
-
-    // Gradient Sweep Angle
-    if (ui.gradientAngle) {
-      ui.gradientAngle.textContent = `${angleDeg.toFixed(1)}°`;
-    }
-    if (ui.angleNeedle) {
-      ui.angleNeedle.style.transform = `rotate(${angleDeg.toFixed(1)}deg)`;
-    }
-
-    // Center Stop Pos
-    if (ui.gradientPos) {
-      ui.gradientPos.textContent = `${posPercent.toFixed(1)}%`;
-    }
-
-    // Drift speed
-    if (ui.bgScale) {
-      ui.bgScale.textContent = `${speed.toFixed(2)} rad/s`;
-    }
-
-    // Web Audio Engine State
-    if (ui.audioContext) {
-      const state = audioCtx ? audioCtx.state : 'idle';
-      ui.audioContext.textContent = state;
-      ui.audioContext.style.color = (state === 'running') ? '#219653' : '#888';
+    if (inspector) {
+      inspector.update([{
+        loudness, bass, alpha, speed, angleDeg, posPercent, phaseDeg, gain, isPlaying
+      }]);
     }
   }
 
@@ -577,18 +314,19 @@
     lastTimestamp = timestamp;
 
     const isPlaybackActive = audio && !audio.paused && !audio.ended;
+    const engine = audioEngine.getSnapshot();
 
-    if (isPlaybackActive && analyser && dataArray && !prefersReducedMotion && isEnabled) {
-      analyser.getByteFrequencyData(dataArray);
+    if (isPlaybackActive && engine.analyser && engine.data && !prefersReducedMotion && isEnabled) {
+      engine.analyser.getByteFrequencyData(engine.data);
 
       let sum = 0;
-      for (let i = 0; i < bufferLength; i++) {
-        sum += dataArray[i];
+      for (let i = 0; i < engine.data.length; i++) {
+        sum += engine.data[i];
       }
-      const targetLoudness = sum / (bufferLength * 255);
+      const targetLoudness = sum / (engine.data.length * 255);
 
       // Bass: bins 1-3, centered on bin 2
-      const targetBass = ((dataArray[1] || 0) * 0.25 + (dataArray[2] || 0) * 0.50 + (dataArray[3] || 0) * 0.25) / 255;
+      const targetBass = ((engine.data[1] || 0) * 0.25 + (engine.data[2] || 0) * 0.50 + (engine.data[3] || 0) * 0.25) / 255;
 
       currentLoudness = lerp(currentLoudness, targetLoudness, 0.14);
       currentBass = lerp(currentBass, targetBass, 0.20);
@@ -610,8 +348,8 @@
       document.documentElement.classList.add('audio-reactive');
       applyCssModulations(currentAlpha, currentAngle, currentPos);
       if (window.Waves) {
-        spectrumAnalyser.getByteFrequencyData(spectrumData);
-        window.Waves.update(spectrumData, dt, getActiveDayInfo().rgb, true, audioCtx.sampleRate);
+        engine.spectrumAnalyser.getByteFrequencyData(engine.spectrumData);
+        window.Waves.update(engine.spectrumData, dt, getActiveDayInfo().rgb, true, engine.context.sampleRate);
       }
       updateInspectorUI(currentLoudness, currentBass, currentAlpha, currentSpeed, currentAngle, currentPos, (phase * 180 / Math.PI) % 360, level.gain, true);
 
@@ -738,116 +476,6 @@
     window.removeEventListener('keydown', handleFirstInteraction);
   }
 
-  function readStored(key) {
-    try { return window.localStorage.getItem(key); } catch (err) { return null; }
-  }
-
-  function writeStored(key, value) {
-    try { window.localStorage.setItem(key, value); } catch (err) { /* private mode: choice just won't persist */ }
-  }
-
-  function setBar(pctEl, barEl, level) {
-    if (pctEl) pctEl.textContent = `${(level * 100).toFixed(0)}%`;
-    if (barEl) barEl.style.width = `${Math.min(100, level * 100).toFixed(1)}%`;
-  }
-
-  /**
-   * Refresh the Waves tab cards from the live wave bands
-   */
-  function updateWavesTab() {
-    const waves = window.Waves;
-    if (!waves) return;
-    const levels = waves.getLevels();
-    setBar(ui.waveBassPct, ui.waveBassBar, levels.bass);
-    setBar(ui.waveMidPct, ui.waveMidBar, levels.mid);
-    setBar(ui.waveHighPct, ui.waveHighBar, levels.high);
-    if (ui.fftSize) ui.fftSize.textContent = spectrumAnalyser ? String(spectrumAnalyser.fftSize) : '1024';
-    if (ui.sampleRate) ui.sampleRate.textContent = audioCtx ? `${audioCtx.sampleRate} Hz` : '- Hz';
-    if (ui.waveBars) ui.waveBars.textContent = String(waves.getBarCount());
-    if (ui.waveLayout) ui.waveLayout.textContent = waves.isMobile() ? 'mobile' : 'desktop';
-    if (ui.waveMode) ui.waveMode.textContent = waves.getMode();
-  }
-
-  /**
-   * Redraw the inspector with the last values, e.g. after the panel opens while playback is stopped
-   */
-  function refreshInspector() {
-    if (lastInspectorArgs) updateInspectorUI.apply(null, lastInspectorArgs);
-  }
-
-  function setActiveTab(name, focusTab) {
-    activeTab = name === 'gradient' ? 'gradient' : 'waves';
-    ui.tabs.forEach(function (tab) {
-      const selected = tab.dataset.tab === activeTab;
-      tab.classList.toggle('is-active', selected);
-      tab.setAttribute('aria-selected', String(selected));
-      tab.tabIndex = selected ? 0 : -1;
-      if (selected && focusTab) tab.focus();
-    });
-    Object.keys(ui.tabPanels).forEach(function (key) {
-      ui.tabPanels[key].hidden = key !== activeTab;
-    });
-    writeStored(STORAGE_TAB, activeTab);
-    refreshInspector();
-  }
-
-  function setWaveMode(mode) {
-    if (!window.Waves || !window.Waves.setMode(mode)) return;
-    ui.modeBtns.forEach(function (btn) {
-      const selected = btn.dataset.waveMode === mode;
-      btn.classList.toggle('is-active', selected);
-      btn.setAttribute('aria-pressed', String(selected));
-    });
-    ui.soloBtns.forEach(function (btn) { btn.disabled = mode !== 'bands'; });
-    writeStored(STORAGE_MODE, mode);
-    refreshInspector();
-  }
-
-  /**
-   * Cache Audio Inspector elements
-   */
-  function cacheInspectorElements() {
-    ui.panel = document.getElementById('audio-inspector');
-    ui.status = document.getElementById('inspector-audio-status');
-    ui.sourceBadge = document.getElementById('inspector-source-badge');
-    ui.closeBtn = document.getElementById('inspector-close-btn');
-    ui.tabs = Array.prototype.slice.call(document.querySelectorAll('.inspector-tab'));
-    ui.tabPanels = {
-      waves: document.getElementById('inspector-tab-waves'),
-      gradient: document.getElementById('inspector-tab-gradient')
-    };
-    ui.modeBtns = Array.prototype.slice.call(document.querySelectorAll('[data-wave-mode]'));
-    ui.soloBtns = Array.prototype.slice.call(document.querySelectorAll('[data-solo-band]'));
-    ui.soloStatus = document.getElementById('solo-status');
-    ui.waveBassPct = document.getElementById('pct-wave-bass');
-    ui.waveBassBar = document.getElementById('bar-wave-bass');
-    ui.waveMidPct = document.getElementById('pct-wave-mid');
-    ui.waveMidBar = document.getElementById('bar-wave-mid');
-    ui.waveHighPct = document.getElementById('pct-wave-high');
-    ui.waveHighBar = document.getElementById('bar-wave-high');
-    ui.fftSize = document.getElementById('val-fft-size');
-    ui.sampleRate = document.getElementById('val-sample-rate');
-    ui.waveBars = document.getElementById('val-wave-bars');
-    ui.waveLayout = document.getElementById('val-wave-layout');
-    ui.waveMode = document.getElementById('val-wave-mode');
-    ui.loudnessDb = document.getElementById('val-loudness-db');
-    ui.loudnessPct = document.getElementById('pct-loudness');
-    ui.loudnessBar = document.getElementById('bar-loudness');
-    ui.bassDb = document.getElementById('val-bass-db');
-    ui.bassPct = document.getElementById('pct-bass');
-    ui.bassBar = document.getElementById('bar-bass');
-    ui.tintAlpha = document.getElementById('val-tint-alpha');
-    ui.colorSwatch = document.getElementById('inspector-color-swatch');
-    ui.dayColor = document.getElementById('val-day-color');
-    ui.pulseRadius = document.getElementById('val-pulse-radius');
-    ui.pulseXy = document.getElementById('val-pulse-xy');
-    ui.gradientAngle = document.getElementById('val-gradient-angle');
-    ui.angleNeedle = document.getElementById('angle-needle');
-    ui.gradientPos = document.getElementById('val-gradient-pos');
-    ui.bgScale = document.getElementById('val-bg-scale');
-    ui.audioContext = document.getElementById('val-audio-context');
-  }
-
   /**
    * Hook lifecycle events to audio player and window
    */
@@ -927,73 +555,13 @@
     window.addEventListener('touchstart', handleFirstInteraction, { passive: true, once: true });
     window.addEventListener('keydown', handleFirstInteraction, { passive: true, once: true });
 
-    // Close button on inspector header
-    if (ui.closeBtn) {
-      ui.closeBtn.addEventListener('click', function () {
-        if (ui.panel) {
-          ui.panel.classList.add('is-collapsed');
-        }
-        const btnVisualizer = document.getElementById('visualizer-toggle-btn');
-        if (btnVisualizer) {
-          btnVisualizer.setAttribute('aria-expanded', 'false');
-          btnVisualizer.classList.remove('active', 'is-active');
-        }
-      });
-    }
-
-    // Visualizer button toggles the inspector panel
-    const btnVisualizer = document.getElementById('visualizer-toggle-btn');
-    if (btnVisualizer) {
-      btnVisualizer.setAttribute('aria-expanded', 'false');
-      btnVisualizer.classList.remove('active', 'is-active');
-
-      btnVisualizer.addEventListener('click', function (event) {
-        if (ui.panel) {
-          const isCollapsed = ui.panel.classList.toggle('is-collapsed');
-          btnVisualizer.setAttribute('aria-expanded', String(!isCollapsed));
-          btnVisualizer.classList.toggle('active', !isCollapsed);
-          btnVisualizer.classList.toggle('is-active', !isCollapsed);
-          if (!isCollapsed) refreshInspector();
-        }
-        if (event.detail > 0) btnVisualizer.blur();
-      });
-    }
-
-    if (ui.panel) {
-      ui.panel.addEventListener('click', function (event) {
-        const button = event.target.closest('button');
-        if (event.detail > 0 && button && document.activeElement === button) {
-          button.blur();
-        }
-      });
-    }
-
-    ui.tabs.forEach(function (tab, index) {
-      tab.addEventListener('click', function () { setActiveTab(tab.dataset.tab, false); });
-      tab.addEventListener('keydown', function (event) {
-        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-        event.preventDefault();
-        const step = event.key === 'ArrowRight' ? 1 : -1;
-        const next = ui.tabs[(index + step + ui.tabs.length) % ui.tabs.length];
-        setActiveTab(next.dataset.tab, true);
-      });
-    });
-
-    ui.modeBtns.forEach(function (btn) {
-      btn.addEventListener('click', function () { setWaveMode(btn.dataset.waveMode); });
-    });
-    ui.soloBtns.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        setSolo(soloBand === btn.dataset.soloBand ? null : btn.dataset.soloBand);
-      });
-    });
     window.addEventListener('daythemechange', function () {
       const dayInfo = getActiveDayInfo();
       document.documentElement.style.setProperty(
         '--day-tint',
         pastelTint(dayInfo.rgb, currentAlpha)
       );
-      if (window.getCurrentDayTheme && lastInspectorArgs) refreshInspector();
+      if (inspector) inspector.refresh();
     });
   }
 
@@ -1011,10 +579,22 @@
       audio.crossOrigin = 'anonymous';
     }
 
-    cacheInspectorElements();
+    inspector = window.AudioInspector.create({
+      getSnapshot: function () {
+        const engine = audioEngine.getSnapshot();
+        return { audio, audioContext: engine.context, spectrumAnalyser: engine.spectrumAnalyser };
+      },
+      getDayInfo: getActiveDayInfo,
+      getSourceLabel: getAudioSourceLabel,
+      getSolo: function () { return soloBand; },
+      setSolo: setSolo,
+      setWaveMode: function (mode) {
+        if (!window.Waves || !window.Waves.setMode(mode)) return false;
+        return true;
+      }
+    });
+    inspector.setup();
     setupEventListeners();
-    setActiveTab(readStored(STORAGE_TAB), false);
-    setWaveMode(readStored(STORAGE_MODE) === 'single' ? 'single' : 'bands');
     themePreview = window.AudioThemePreview.create({
       getTintColor: pastelTint,
       getDayInfo: getActiveDayInfo,
@@ -1043,8 +623,8 @@
     start: startAnimationLoop,
     stop: stopAnimationLoop,
     reset: resetCssModulations,
-    getAudioContext: function () { return audioCtx; },
-    getAnalyser: function () { return analyser; },
+    getAudioContext: function () { return audioEngine.getSnapshot().context; },
+    getAnalyser: function () { return audioEngine.getSnapshot().analyser; },
     setSolo: setSolo,
     getSolo: function () { return soloBand; },
     getLoudness: function () { return currentLoudness; },
