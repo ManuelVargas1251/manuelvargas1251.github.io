@@ -209,7 +209,6 @@ function applyDayTheme(dayIndex, appearance, darkness) {
   const headerLinks = document.querySelectorAll('header a');
   headerLinks.forEach(link => {
     link.style.color = activeColor;
-    link.style.transition = 'color 0.6s ease-in-out';
   });
 
   // Dynamically update CSS variables for gradient stops and active day color
@@ -242,8 +241,14 @@ if (typeof window !== 'undefined') {
   };
 }
 
-// Run on page load
-applyDayTheme();
+// Let the fallback gray paint once, then ease into the resolved day palette.
+document.documentElement.classList.add('is-initial-theme');
+requestAnimationFrame(function () {
+  requestAnimationFrame(function () {
+    applyDayTheme();
+    document.documentElement.classList.remove('is-initial-theme');
+  });
+});
 
 // Must match the 0.6s :root transition in styles.css
 const TRANSITION_MS = 600;

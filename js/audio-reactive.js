@@ -166,9 +166,9 @@
       : { appearance: previewDate.getHours() >= 7 && previewDate.getHours() < 19 ? 'light' : 'dark', darkness: 0.5 };
   }
 
-  function setThemePreview(mode) {
+  function setThemePreview(mode, animate = true) {
     if (!['light', 'dark', 'automatic'].includes(mode)) return;
-    if (mode !== 'automatic') setManualTransition();
+    if (animate && mode !== 'automatic') setManualTransition();
     themePreviewMode = mode;
     const timeValue = ui.themePreviewTime ? ui.themePreviewTime.value : '19:00';
     const preview = resolvePreviewAppearance(mode, timeValue);
@@ -733,10 +733,13 @@
   }
 
   /**
-   * Global Spacebar keyboard shortcut handler (toggles play/pause; ignores form inputs)
+   * Global keyboard shortcuts (Spacebar playback and desktop I inspector toggle)
    */
   function handleKeyDown(event) {
-    if (event.key !== ' ' && event.code !== 'Space') return;
+    const isSpace = event.key === ' ' || event.code === 'Space';
+    const isInspectorShortcut = event.key.toLowerCase() === 'i' && !audioReactiveDisabled;
+    if (!isSpace && !isInspectorShortcut) return;
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
 
     const target = event.target;
     const isInput = (
@@ -749,8 +752,17 @@
 
     if (isInput) return;
 
-    // Preserve native button / link keyboard triggers
-    if (target.tagName === 'BUTTON' || target.tagName === 'A') {
+    // Preserve native button / link keyboard triggers for Spacebar
+    if (isSpace && (target.tagName === 'BUTTON' || target.tagName === 'A')) {
+      return;
+    }
+
+    if (isInspectorShortcut) {
+      const btnVisualizer = document.getElementById('visualizer-toggle-btn');
+      if (btnVisualizer && getComputedStyle(btnVisualizer).display !== 'none') {
+        event.preventDefault();
+        btnVisualizer.click();
+      }
       return;
     }
 
@@ -973,7 +985,7 @@
       });
     }
 
-    // Attach global Spacebar listener
+    // Attach global keyboard shortcuts
     document.addEventListener('keydown', handleKeyDown);
 
     // One-time interaction listeners for audio context initialization
@@ -1001,13 +1013,23 @@
       btnVisualizer.setAttribute('aria-expanded', 'false');
       btnVisualizer.classList.remove('active', 'is-active');
 
-      btnVisualizer.addEventListener('click', function () {
+      btnVisualizer.addEventListener('click', function (event) {
         if (ui.panel) {
           const isCollapsed = ui.panel.classList.toggle('is-collapsed');
           btnVisualizer.setAttribute('aria-expanded', String(!isCollapsed));
           btnVisualizer.classList.toggle('active', !isCollapsed);
           btnVisualizer.classList.toggle('is-active', !isCollapsed);
           if (!isCollapsed) refreshInspector();
+        }
+        if (event.detail > 0) btnVisualizer.blur();
+      });
+    }
+
+    if (ui.panel) {
+      ui.panel.addEventListener('click', function (event) {
+        const button = event.target.closest('button');
+        if (event.detail > 0 && button && document.activeElement === button) {
+          button.blur();
         }
       });
     }
@@ -1070,7 +1092,7 @@
     setActiveTab(readStored(STORAGE_TAB), false);
     setWaveMode(readStored(STORAGE_MODE) === 'single' ? 'single' : 'bands');
     // setThemePreview('dark');
-    setThemePreview('light');
+    setThemePreview('light', false);
     resetCssModulations();
 
     return true;
