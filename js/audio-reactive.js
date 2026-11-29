@@ -121,10 +121,7 @@
     angleNeedle: null,
     gradientPos: null,
     bgScale: null,
-    audioContext: null,
-    themePreviewBtns: [],
-    themePreviewTime: null,
-    themePreviewStatus: null
+    audioContext: null
   };
 
   // Inspector tab state; the body only updates for the open panel's active tab
@@ -132,67 +129,7 @@
   let lastInspectorArgs = null;
   const STORAGE_TAB = 'inspector-tab';
   const STORAGE_MODE = 'inspector-wave-mode';
-  let themePreviewMode = 'light';
-  let manualTransitionTimer = null;
-  let manualTintFrame = null;
-
-  function setManualTransition() {
-    document.documentElement.classList.add('is-manual-transition');
-    window.clearTimeout(manualTransitionTimer);
-    if (manualTintFrame) cancelAnimationFrame(manualTintFrame);
-    const startedAt = performance.now();
-    const updateManualTint = function (now) {
-      const elapsed = now - startedAt;
-      const dayInfo = getActiveDayInfo();
-      document.documentElement.style.setProperty('--day-tint', pastelTint(dayInfo.rgb, currentAlpha));
-      if (elapsed < 3050) {
-        manualTintFrame = requestAnimationFrame(updateManualTint);
-      } else {
-        manualTintFrame = null;
-      }
-    };
-    manualTintFrame = requestAnimationFrame(updateManualTint);
-    manualTransitionTimer = window.setTimeout(function () {
-      document.documentElement.classList.remove('is-manual-transition');
-    }, 3050);
-  }
-
-  function resolvePreviewAppearance(mode, timeValue) {
-    if (mode !== 'automatic') return { appearance: mode, darkness: mode === 'dark' ? 1 : 0 };
-    const parts = String(timeValue || '19:00').split(':').map(Number);
-    const previewDate = new Date(2000, 0, 1, parts[0] || 0, parts[1] || 0);
-    return window.resolveAppearanceSchedule
-      ? window.resolveAppearanceSchedule(previewDate)
-      : { appearance: previewDate.getHours() >= 7 && previewDate.getHours() < 19 ? 'light' : 'dark', darkness: 0.5 };
-  }
-
-  function setThemePreview(mode, animate = true) {
-    if (!['light', 'dark', 'automatic'].includes(mode)) return;
-    if (animate && mode !== 'automatic') setManualTransition();
-    themePreviewMode = mode;
-    const timeValue = ui.themePreviewTime ? ui.themePreviewTime.value : '19:00';
-    const preview = resolvePreviewAppearance(mode, timeValue);
-    const appearance = preview.appearance;
-    const current = window.getCurrentDayTheme ? window.getCurrentDayTheme() : { dayIndex: new Date().getDay() };
-
-    if (window.applyDayTheme) window.applyDayTheme(current.dayIndex, appearance, preview.darkness);
-
-    ui.themePreviewBtns.forEach(function (btn) {
-      const active = btn.dataset.themePreview === mode;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-pressed', String(active));
-    });
-
-    if (ui.themePreviewStatus) {
-      const modeLabel = mode.charAt(0).toUpperCase() + mode.slice(1);
-      const resolvedLabel = appearance.charAt(0).toUpperCase() + appearance.slice(1);
-      ui.themePreviewStatus.textContent = mode === 'automatic'
-        ? preview.transition
-          ? `Automatic · Transition ${Math.round(preview.darkness * 100)}% at ${timeValue}`
-          : `Automatic · ${resolvedLabel} at ${timeValue}`
-        : `${modeLabel} · ${resolvedLabel === 'Light' ? 'Current page' : 'Preview'}`;
-    }
-  }
+  let themePreview = null;
 
   /**
    * Linear interpolation helper
@@ -909,9 +846,6 @@
     ui.gradientPos = document.getElementById('val-gradient-pos');
     ui.bgScale = document.getElementById('val-bg-scale');
     ui.audioContext = document.getElementById('val-audio-context');
-    ui.themePreviewBtns = Array.prototype.slice.call(document.querySelectorAll('[data-theme-preview]'));
-    ui.themePreviewTime = document.getElementById('theme-preview-time');
-    ui.themePreviewStatus = document.getElementById('theme-preview-status');
   }
 
   /**
@@ -1053,16 +987,6 @@
         setSolo(soloBand === btn.dataset.soloBand ? null : btn.dataset.soloBand);
       });
     });
-    ui.themePreviewBtns.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        setThemePreview(btn.dataset.themePreview);
-      });
-    });
-    if (ui.themePreviewTime) {
-      ui.themePreviewTime.addEventListener('input', function () {
-        if (themePreviewMode === 'automatic') setThemePreview('automatic');
-      });
-    }
     window.addEventListener('daythemechange', function () {
       const dayInfo = getActiveDayInfo();
       document.documentElement.style.setProperty(
@@ -1091,8 +1015,15 @@
     setupEventListeners();
     setActiveTab(readStored(STORAGE_TAB), false);
     setWaveMode(readStored(STORAGE_MODE) === 'single' ? 'single' : 'bands');
-    // setThemePreview('dark');
-    setThemePreview('light', false);
+    themePreview = window.AudioThemePreview.create({
+      getTintColor: pastelTint,
+      getDayInfo: getActiveDayInfo,
+      getAlpha: function () { return currentAlpha; },
+      getCurrentTheme: window.getCurrentDayTheme,
+      applyTheme: window.applyDayTheme,
+      resolveSchedule: window.resolveAppearanceSchedule
+    });
+    themePreview.setup();
     resetCssModulations();
 
     return true;
