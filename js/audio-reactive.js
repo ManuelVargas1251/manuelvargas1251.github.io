@@ -133,6 +133,29 @@
   const STORAGE_TAB = 'inspector-tab';
   const STORAGE_MODE = 'inspector-wave-mode';
   let themePreviewMode = 'light';
+  let manualTransitionTimer = null;
+  let manualTintFrame = null;
+
+  function setManualTransition() {
+    document.documentElement.classList.add('is-manual-transition');
+    window.clearTimeout(manualTransitionTimer);
+    if (manualTintFrame) cancelAnimationFrame(manualTintFrame);
+    const startedAt = performance.now();
+    const updateManualTint = function (now) {
+      const elapsed = now - startedAt;
+      const dayInfo = getActiveDayInfo();
+      document.documentElement.style.setProperty('--day-tint', pastelTint(dayInfo.rgb, currentAlpha));
+      if (elapsed < 3050) {
+        manualTintFrame = requestAnimationFrame(updateManualTint);
+      } else {
+        manualTintFrame = null;
+      }
+    };
+    manualTintFrame = requestAnimationFrame(updateManualTint);
+    manualTransitionTimer = window.setTimeout(function () {
+      document.documentElement.classList.remove('is-manual-transition');
+    }, 3050);
+  }
 
   function resolvePreviewAppearance(mode, timeValue) {
     if (mode !== 'automatic') return { appearance: mode, darkness: mode === 'dark' ? 1 : 0 };
@@ -145,6 +168,7 @@
 
   function setThemePreview(mode) {
     if (!['light', 'dark', 'automatic'].includes(mode)) return;
+    if (mode !== 'automatic') setManualTransition();
     themePreviewMode = mode;
     const timeValue = ui.themePreviewTime ? ui.themePreviewTime.value : '19:00';
     const preview = resolvePreviewAppearance(mode, timeValue);
@@ -225,14 +249,23 @@
    */
   function pastelTint(rgb, weight) {
     const current = window.getCurrentDayTheme ? window.getCurrentDayTheme().resolved : null;
-    const tint = current && current.effects ? current.effects.tint : {
+    const state = window.getCurrentDayTheme ? window.getCurrentDayTheme() : null;
+    const manual = document.documentElement.classList.contains('is-manual-transition');
+    const darkness = manual
+      ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--theme-darkness')) || 0
+      : state ? state.darkness : 0;
+    const blended = state && window.getResolvedDayTheme
+      ? window.getResolvedDayTheme(state.dayIndex, 'light', darkness)
+      : null;
+    const tintRgb = blended ? parseColorToRgb(blended.accent) : { r: rgb.r, g: rgb.g, b: rgb.b };
+    const tint = current && blended ? blended.effects.tint : {
       mixTarget: { r: 255, g: 255, b: 255 },
       mixAmount: TINT_WHITE_MIX,
       alphaScale: 1 / (1 - TINT_WHITE_MIX)
     };
     const mix = (c, target) => Math.round(c * (1 - tint.mixAmount) + target * tint.mixAmount);
     const a = Math.min(1, weight * tint.alphaScale);
-    return `rgba(${mix(rgb.r, tint.mixTarget.r)}, ${mix(rgb.g, tint.mixTarget.g)}, ${mix(rgb.b, tint.mixTarget.b)}, ${a.toFixed(3)})`;
+    return `rgba(${mix(tintRgb.r, tint.mixTarget.r)}, ${mix(tintRgb.g, tint.mixTarget.g)}, ${mix(tintRgb.b, tint.mixTarget.b)}, ${a.toFixed(3)})`;
   }
 
   /**
