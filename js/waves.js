@@ -302,6 +302,7 @@
       }
     };
     const darkness = waveEffects.darkness || 0;
+    const crestBlend = Math.min(1, darkness * 1.65);
     const gradientEnd = parseRgb(current ? current.gradient.end : '#0a1219');
     const baseline = playerTopPx;
     const curve = curvePath(arr, weight, maxHeight);
@@ -315,23 +316,28 @@
     const darkMiddle = darkProfile.middle;
     const darkBodyMix = darkMiddle.mixAmount;
     const darkBodyTarget = darkMiddle.mixTarget;
+    const darkBody = {
+      r: Math.round(gradientEnd.r * darkBodyMix + darkBodyTarget[0] * (1 - darkBodyMix)),
+      g: Math.round(gradientEnd.g * darkBodyMix + darkBodyTarget[1] * (1 - darkBodyMix)),
+      b: Math.round(gradientEnd.b * darkBodyMix + darkBodyTarget[2] * (1 - darkBodyMix))
+    };
     const darkStops = {
       crest: {
-        r: darkCrest.color[0],
-        g: darkCrest.color[1],
-        b: darkCrest.color[2],
+        r: darkBody.r,
+        g: darkBody.g,
+        b: darkBody.b,
         alpha: a * darkCrest.alphaScale
       },
       middle: {
-        r: Math.round(gradientEnd.r * darkBodyMix + darkBodyTarget[0] * (1 - darkBodyMix)),
-        g: Math.round(gradientEnd.g * darkBodyMix + darkBodyTarget[1] * (1 - darkBodyMix)),
-        b: Math.round(gradientEnd.b * darkBodyMix + darkBodyTarget[2] * (1 - darkBodyMix)),
+        r: darkBody.r,
+        g: darkBody.g,
+        b: darkBody.b,
         alpha: a * darkMiddle.alphaScale
       },
       base: { r: darkProfile.base[0], g: darkProfile.base[1], b: darkProfile.base[2], alpha: darkProfile.base[3] }
     };
-    const crestStop = blendStop(lightCrest, darkStops.crest, darkness);
-    const middleStop = blendStop(lightMiddle, darkStops.middle, darkness);
+    const crestStop = blendStop(lightCrest, darkStops.crest, crestBlend);
+    const middleStop = blendStop(lightMiddle, darkStops.middle, crestBlend);
     const baseStop = blendStop(lightBase, darkStops.base, darkness);
     gradient.addColorStop(0, `rgba(${crestStop.r}, ${crestStop.g}, ${crestStop.b}, ${crestStop.alpha.toFixed(3)})`);
     gradient.addColorStop(0.5, `rgba(${middleStop.r}, ${middleStop.g}, ${middleStop.b}, ${middleStop.alpha.toFixed(3)})`);
