@@ -19,6 +19,7 @@
     const timeInput = document.getElementById('theme-preview-time');
     const status = document.getElementById('theme-preview-status');
     let mode = 'light';
+    let simulated = false;
     let manualTransitionTimer = null;
     let manualTintFrame = null;
 
@@ -50,16 +51,23 @@
       if (nextMode !== 'automatic') {
         return { appearance: nextMode, darkness: nextMode === 'dark' ? 1 : 0 };
       }
-      const parts = String(timeValue || '19:00').split(':').map(Number);
-      const previewDate = new Date(2000, 0, 1, parts[0] || 0, parts[1] || 0);
+      const parts = simulated ? String(timeValue || '19:00').split(':').map(Number) : null;
+      const previewDate = parts
+        ? new Date(2000, 0, 1, parts[0] || 0, parts[1] || 0)
+        : new Date();
       return options.resolveSchedule(previewDate);
     }
 
-    function set(nextMode, animate = true) {
+    function set(nextMode, animate = true, preserveSimulation = false) {
       if (!['light', 'dark', 'automatic'].includes(nextMode)) return;
       if (animate && nextMode !== 'automatic') setManualTransition();
       mode = nextMode;
-      const timeValue = timeInput ? timeInput.value : '19:00';
+      if (nextMode === 'automatic' && !preserveSimulation) simulated = false;
+      if (options.onModeChange) options.onModeChange(preserveSimulation ? 'preview' : nextMode);
+      const now = new Date();
+      const timeValue = simulated && timeInput
+        ? timeInput.value
+        : `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
       const preview = resolveAppearance(mode, timeValue);
       const current = options.getCurrentTheme();
       options.applyTheme(current.dayIndex, preview.appearance, preview.darkness);
@@ -89,10 +97,13 @@
       });
       if (timeInput) {
         timeInput.addEventListener('input', function () {
-          if (mode === 'automatic') set('automatic');
+          if (mode === 'automatic') {
+            simulated = true;
+            set('automatic', false, true);
+          }
         });
       }
-      set('light', false);
+      set('automatic', false);
     }
 
     return {

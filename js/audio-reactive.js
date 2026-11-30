@@ -81,6 +81,7 @@
 
   let inspector = null;
   let themePreview = null;
+  let appearanceScheduler = null;
 
   /**
    * Linear interpolation helper
@@ -601,9 +602,18 @@
       getAlpha: function () { return currentAlpha; },
       getCurrentTheme: window.getCurrentDayTheme,
       applyTheme: window.applyDayTheme,
-      resolveSchedule: window.resolveAppearanceSchedule
+      resolveSchedule: window.resolveAppearanceSchedule,
+      onModeChange: function (mode) {
+        if (appearanceScheduler) appearanceScheduler.setMode(mode);
+      }
     });
     themePreview.setup();
+    appearanceScheduler = window.AppearanceScheduler.create({
+      getCurrentTheme: window.getCurrentDayTheme,
+      resolveSchedule: window.resolveAppearanceSchedule,
+      applyTheme: window.applyDayTheme
+    });
+    appearanceScheduler.setup();
     resetCssModulations();
 
     return true;

@@ -170,13 +170,18 @@ function resolveAppearanceSchedule(time) {
   const minute = date.getHours() * 60 + date.getMinutes();
   let darkness = 0;
 
-  if (minute < 6 * 60) {
+  const dawnStart = 5 * 60 + 45;
+  const dawnEnd = 7 * 60 + 15;
+  const duskStart = 17 * 60;
+  const duskEnd = 18 * 60 + 30;
+
+  if (minute < dawnStart) {
     darkness = 1;
-  } else if (minute < 7 * 60) {
-    darkness = 1 - smoothstep((minute - 6 * 60) / 60);
-  } else if (minute >= 18 * 60 && minute < 19 * 60) {
-    darkness = smoothstep((minute - 18 * 60) / 60);
-  } else if (minute >= 19 * 60) {
+  } else if (minute < dawnEnd) {
+    darkness = 1 - smoothstep((minute - dawnStart) / (dawnEnd - dawnStart));
+  } else if (minute >= duskStart && minute < duskEnd) {
+    darkness = smoothstep((minute - duskStart) / (duskEnd - duskStart));
+  } else if (minute >= duskEnd) {
     darkness = 1;
   }
 
@@ -241,11 +246,16 @@ if (typeof window !== 'undefined') {
   };
 }
 
-// Let the fallback gray paint once, then ease into the resolved day palette.
+const initialSchedule = resolveAppearanceSchedule(new Date());
 document.documentElement.classList.add('is-initial-theme');
+applyDayTheme(undefined, initialSchedule.appearance, initialSchedule.darkness);
+
+// The background is resolved before first paint. Once links exist, fade from
+// neutral fallback gray into the already-active theme accent.
 requestAnimationFrame(function () {
   requestAnimationFrame(function () {
-    applyDayTheme();
+    const schedule = resolveAppearanceSchedule(new Date());
+    applyDayTheme(undefined, schedule.appearance, schedule.darkness);
     document.documentElement.classList.remove('is-initial-theme');
   });
 });
