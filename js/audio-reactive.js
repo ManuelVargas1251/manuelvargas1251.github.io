@@ -414,7 +414,8 @@
   function handleKeyDown(event) {
     const isSpace = event.key === ' ' || event.code === 'Space';
     const isInspectorShortcut = event.key.toLowerCase() === 'i' && !audioReactiveDisabled;
-    if (!isSpace && !isInspectorShortcut) return;
+    const isDarkShortcut = event.key.toLowerCase() === 'd' && !audioReactiveDisabled;
+    if (!isSpace && !isInspectorShortcut && !isDarkShortcut) return;
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
 
     const target = event.target;
@@ -439,6 +440,12 @@
         event.preventDefault();
         btnVisualizer.click();
       }
+      return;
+    }
+
+    if (isDarkShortcut) {
+      event.preventDefault();
+      if (themePreview) themePreview.set('dark');
       return;
     }
 
