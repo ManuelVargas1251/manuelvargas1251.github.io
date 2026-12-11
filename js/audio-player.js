@@ -26,11 +26,20 @@
 
   const audio = document.getElementById('site-audio-player');
   const trackTitle = document.getElementById('player-track-title');
+  const stateLabel = document.getElementById('player-state-label');
   const btnPlaylist = document.getElementById('btn-src-playlist');
   const btnRadio = document.getElementById('btn-src-radio');
   const btnVisualizer = document.getElementById('visualizer-toggle-btn');
+  const playToggle = document.getElementById('audio-play-toggle');
+  const playIcon = document.getElementById('audio-play-icon');
+  const playerStatus = document.getElementById('audio-player-status');
+  const controlsWrapper = document.querySelector('.audio-controls-wrapper');
+  const progress = document.getElementById('audio-progress');
+  const audioTime = document.getElementById('audio-time');
+  const volume = document.getElementById('audio-volume');
+  const volumeToggle = document.getElementById('audio-volume-toggle');
 
-  if (!audio || !trackTitle || !btnPlaylist || !btnRadio) {
+  if (!audio || !trackTitle || !stateLabel || !btnPlaylist || !btnRadio || !playToggle || !playIcon || !playerStatus || !controlsWrapper || !progress || !audioTime || !volume || !volumeToggle) {
     return;
   }
 
@@ -40,6 +49,7 @@
   let currentSource = 'playlist'; // 'playlist' | 'radio'
   let playlistIndex = 0;
   let radioIndex = 0;
+  let hasStarted = false;
 
   function currentUrl() {
     return currentSource === 'radio' ? RADIO_URLS[radioIndex] : PLAYLIST[playlistIndex].src;
@@ -58,7 +68,43 @@
     btnPlaylist.classList.toggle('is-active', !isRadio);
     btnPlaylist.setAttribute('aria-pressed', String(!isRadio));
     trackTitle.textContent = currentLabel();
+    controlsWrapper.classList.toggle('is-radio', isRadio);
+    const label = hasStarted ? 'Paused' : 'Ready';
+    stateLabel.textContent = label;
+    playerStatus.textContent = label;
     updateMediaSessionMetadata(); // Update Media Session metadata with the current track information
+  }
+
+  function updatePlaybackUI(state) {
+    const isPlaying = state === 'playing';
+    playToggle.setAttribute('aria-label', isPlaying ? 'Pause audio' : 'Play audio');
+    playToggle.setAttribute('aria-pressed', String(isPlaying));
+    playToggle.classList.toggle('is-loading', state === 'loading');
+    controlsWrapper.classList.toggle('is-playing', state === 'playing');
+    controlsWrapper.classList.toggle('is-loading', state === 'loading');
+    let label;
+    if (state === 'playing') label = 'Now Playing';
+    else if (state === 'loading') label = 'Connecting…';
+    else if (state === 'error') label = 'Unavailable';
+    else label = hasStarted ? 'Paused' : 'Ready';
+    stateLabel.textContent = label;
+    playerStatus.textContent = label;
+    controlsWrapper.classList.toggle('is-started', hasStarted);
+  }
+
+  function formatTime(seconds) {
+    if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+    const minutes = Math.floor(seconds / 60);
+    const remainder = Math.floor(seconds % 60);
+    return `${minutes}:${String(remainder).padStart(2, '0')}`;
+  }
+
+  function updateProgress() {
+    const duration = audio.duration;
+    const finite = Number.isFinite(duration) && duration > 0;
+    progress.disabled = currentSource === 'radio' || !finite;
+    progress.value = finite ? String(Math.round(audio.currentTime / duration * 1000)) : '0';
+    audioTime.textContent = currentSource === 'radio' || !finite ? '0:00' : formatTime(audio.currentTime);
   }
 
   // Updates the Media Session metadata with the current track information
@@ -104,6 +150,7 @@
   // Idle source so the native play button works before any toggle is clicked
   audio.src = currentUrl();
   updateActiveUI();
+  updatePlaybackUI('paused');
 
   // Set up Media Session action handlers for play, pause, next, and previous track actions
   if ('mediaSession' in navigator) {
@@ -136,12 +183,41 @@
     audio.addEventListener('pause', function () {
       navigator.mediaSession.playbackState = 'paused';
     });
+
+    audio.addEventListener('loadedmetadata', updateProgress);
+    audio.addEventListener('timeupdate', updateProgress);
+    audio.addEventListener('durationchange', updateProgress);
+    progress.addEventListener('input', function () {
+      if (currentSource === 'radio' || !Number.isFinite(audio.duration)) return;
+      audio.currentTime = audio.duration * Number(progress.value) / 1000;
+    });
+
+    function updateVolumeUI() {
+      volume.value = String(audio.muted ? 0 : audio.volume);
+      volumeToggle.setAttribute('aria-label', audio.muted || audio.volume === 0 ? 'Unmute audio' : 'Mute audio');
+      volumeToggle.querySelector('span').textContent = audio.muted || audio.volume === 0 ? '🔇' : '🔊';
+    }
+
+    volume.addEventListener('input', function () {
+      audio.muted = false;
+      audio.volume = Number(volume.value);
+      updateVolumeUI();
+    });
+
+    volumeToggle.addEventListener('click', function () {
+      audio.muted = !audio.muted;
+      updateVolumeUI();
+    });
+
+    audio.addEventListener('volumechange', updateVolumeUI);
+    updateVolumeUI();
   }
 
   // --- Live Stream Stall & Wake Recovery ---
   let radioStallTimeout = null;
 
   audio.addEventListener('waiting', function () {
+    updatePlaybackUI('loading');
     // If we are on the live radio and it gets stuck buffering after wake/pause
     if (currentSource === 'radio') {
       clearTimeout(radioStallTimeout);
@@ -158,8 +234,10 @@
   });
 
   audio.addEventListener('playing', function () {
+    hasStarted = true;
     // Clear the stall timeout once audio is flowing smoothly again
     clearTimeout(radioStallTimeout);
+    updatePlaybackUI('playing');
     trackTitle.textContent = currentLabel();
     // Update Media Session metadata with the current track information
     updateMediaSessionMetadata();
@@ -179,6 +257,7 @@
     } else {
       radioIndex = 0;
       trackTitle.textContent = 'Unavailable. Press play to retry';
+      updatePlaybackUI('error');
     }
   });
 
@@ -187,6 +266,11 @@
     if (audio.error) {
       loadAndPlay();
     }
+    updatePlaybackUI('loading');
+  });
+
+  audio.addEventListener('pause', function () {
+    updatePlaybackUI(audio.error ? 'error' : 'paused');
   });
 
   // Track finished handling
@@ -212,6 +296,19 @@
   // Manual Playlist button
   btnPlaylist.addEventListener('click', function () {
     playPlaylistTrack(0);
+  });
+
+  playToggle.addEventListener('click', function () {
+    if (audio.paused) {
+      controlsWrapper.classList.add('has-started');
+      if (audio.error || !audio.src) loadAndPlay();
+      else audio.play().catch(function (err) {
+        console.warn('Playback blocked:', err);
+        updatePlaybackUI('error');
+      });
+    } else {
+      audio.pause();
+    }
   });
 
   // Visualizer button hook
