@@ -303,18 +303,18 @@
 					<div class="audio-status" id="audio-player-status" aria-hidden="true">Ready</div>
 					<div class="audio-progress-row" id="audio-progress-row">
 						<input class="audio-progress" id="audio-progress" type="range" min="0" max="1000" value="0" aria-label="Seek playlist track">
-						<svg class="audio-live-stream" aria-hidden="true" viewBox="0 0 140 6" preserveAspectRatio="none">
+						<svg class="audio-timeline" aria-hidden="true" viewBox="0 0 140 6" preserveAspectRatio="none">
 							<defs>
-								<linearGradient id="audio-live-day-gradient" x1="0" y1="3" x2="48" y2="3" gradientUnits="userSpaceOnUse" spreadMethod="repeat">
-									<stop class="audio-live-gradient-start" offset="0%"/>
-									<stop class="audio-live-gradient-end" offset="50%"/>
-									<stop class="audio-live-gradient-start" offset="100%"/>
+								<linearGradient id="audio-timeline-gradient" x1="0" y1="3" x2="48" y2="3" gradientUnits="userSpaceOnUse" spreadMethod="repeat">
+									<stop class="audio-timeline-gradient-start" offset="0%"/>
+									<stop class="audio-timeline-gradient-end" offset="50%"/>
+									<stop class="audio-timeline-gradient-start" offset="100%"/>
 								</linearGradient>
 							</defs>
 							<g>
-								<line class="audio-live-pole-halo" x1="-42" y1="3" x2="210" y2="3"/>
-								<line class="audio-live-pole" x1="-42" y1="3" x2="210" y2="3"/>
-								<line class="audio-live-strand audio-live-strand-a" x1="-42" y1="3" x2="210" y2="3"/>
+								<line class="audio-timeline-rail-halo" x1="-42" y1="3" x2="210" y2="3"/>
+								<line class="audio-timeline-rail" x1="-42" y1="3" x2="210" y2="3"/>
+								<line class="audio-timeline-segment audio-timeline-segment-a" x1="-42" y1="3" x2="210" y2="3"/>
 							</g>
 						</svg>
 						<span class="audio-time" id="audio-time">0:00</span>
@@ -362,7 +362,8 @@
 	<script src="js/audio-inspector.js"></script>
 	<script src="js/audio-engine.js"></script>
 	<script src="js/appearance-scheduler.js"></script>
-	<script src="js/audio-reactive.js"></script>
+	<script src="js/audio-timeline.js"></script>
+	<script src="js/audio-visuals.js"></script>
 	<!-- Global site tag (gtag.js) - Google Analytics -->
 	<script async src="https://www.googletagmanager.com/gtag/js?id=UA-77813077-3"></script>
 	<script>

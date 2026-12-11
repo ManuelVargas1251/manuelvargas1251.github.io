@@ -1,6 +1,6 @@
 /**
  * Audio inspector UI controller.
- * Owns inspector DOM state and delegates audio/wave actions to audio-reactive.js.
+ * Owns inspector DOM state and delegates audio/wave actions to audio-visuals.js.
  */
 (function (root, factory) {
   if (typeof define === 'function' && define.amd) {

@@ -1,6 +1,6 @@
 /**
  * Device detection. Loaded in <head> so the is-mobile-device class is set before first paint.
- * Mobile browsers restrict real-time audio analysis of streams, so audio-reactive visuals,
+ * Mobile browsers restrict real-time audio analysis of streams, so audio visuals,
  * the Audio Inspector and the waves canvas are disabled there; CSS provides an ambient drift instead.
  */
 (function () {

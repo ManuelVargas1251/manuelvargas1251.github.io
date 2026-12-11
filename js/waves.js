@@ -3,7 +3,7 @@
  * canvas behind the page. Switch with setMode('bands' | 'single').
  * X axis is log frequency (low Hz left, high Hz right); each curve's height at x comes straight from
  * analyser bin energy, weighted so each band owns its own region of the axis.
- * Driven by js/audio-reactive.js, which owns the animation loop, analyser and audio lifecycle.
+ * Driven by js/audio-visuals.js, which owns the animation loop, analyser and audio lifecycle.
  * The baseline sits on top of the now-playing bar. Colors are mixed toward white and floored at
  * MIN_CHANNEL, so the layer only brightens the page.
  */
@@ -407,8 +407,8 @@
    */
   function setMode(next) {
     if (next !== 'bands' && next !== 'single') return false;
-    if (next === 'single' && soloBand && window.AudioReactiveGradient) {
-      window.AudioReactiveGradient.setSolo(null);
+    if (next === 'single' && soloBand && window.AudioVisuals) {
+      window.AudioVisuals.setSolo(null);
     }
     mode = next;
     if (fade < 0.01) {
@@ -437,7 +437,7 @@
         }
       }
     }
-    if (window.AudioReactiveGradient) window.AudioReactiveGradient.setSolo(band);
+    if (window.AudioVisuals) window.AudioVisuals.setSolo(band);
   }
 
   function init() {

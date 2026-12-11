@@ -10,10 +10,10 @@
    8. Components: audio player bar
    9. Responsive, print & reduced motion
    10. Main content
-   11. Audio-reactive hooks & Audio Inspector
+   11. Audio visual hooks & Audio Inspector
    12. Mobile devices: audio features off, ambient gradient drift
 
-   Audio-reactive variables written by js/audio-reactive.js:
+   Audio visual variables written by js/audio-visuals.js:
    --day-tint, --gradient-angle, --aurora-pos-a, --audio-loudness, --audio-bass
    ========================================================================== */
 @import url(https://fonts.googleapis.com/css?family=Lato);
@@ -30,9 +30,9 @@
 @property --gradient-angle { syntax: '<angle>'; inherits: true; initial-value: 135deg; }
 @property --aurora-pos-a { syntax: '<percentage>'; inherits: true; initial-value: 50%; }
 @property --theme-darkness { syntax: '<number>'; inherits: true; initial-value: 0; }
-@property --audio-arc-stroke { syntax: '<length>'; inherits: true; initial-value: 2px; }
-@property --audio-arc-dash { syntax: '<length>'; inherits: true; initial-value: 4px; }
-@property --audio-arc-gap { syntax: '<length>'; inherits: true; initial-value: 4px; }
+@property --audio-timeline-stroke { syntax: '<length>'; inherits: true; initial-value: 2px; }
+@property --audio-timeline-dash { syntax: '<length>'; inherits: true; initial-value: 4px; }
+@property --audio-timeline-gap { syntax: '<length>'; inherits: true; initial-value: 4px; }
 
 
 /* ==========================================================================
@@ -82,14 +82,14 @@
 }
 
 /* JS lerp controls 60fps modulation for --day-tint while audio is actively playing */
-:root.audio-reactive {
+:root.audio-visuals-active {
   transition: --gradient-start 0.6s ease-in-out,
               --gradient-end 0.6s ease-in-out,
               --day-color 0.6s ease-in-out,
               --theme-darkness 0.6s ease-in-out;
 }
 
-:root.audio-reactive.is-manual-transition {
+:root.audio-visuals-active.is-manual-transition {
   transition:
     --gradient-start 3s linear,
     --day-tint 0s linear,
@@ -688,7 +688,7 @@ footer small {
   gap: 7px;
 }
 
-.audio-live-stream {
+.audio-timeline {
   display: none;
   width: 100%;
   height: 8px;
@@ -711,81 +711,81 @@ footer small {
   );
 }
 
-.audio-live-pole {
+.audio-timeline-rail {
   fill: none;
   stroke: rgba(0, 0, 0, 0.38);
   stroke-width: 1.4;
   vector-effect: non-scaling-stroke;
 }
 
-.audio-live-pole-halo {
+.audio-timeline-rail-halo {
   fill: none;
   stroke: var(--theme-surface-glass-strong);
   stroke-width: 2px;
   vector-effect: non-scaling-stroke;
 }
 
-.audio-live-strand {
+.audio-timeline-segment {
   fill: none;
-  stroke: url(#audio-live-day-gradient);
-  stroke-width: var(--audio-arc-stroke);
+  stroke: url(#audio-timeline-gradient);
+  stroke-width: var(--audio-timeline-stroke);
   vector-effect: non-scaling-stroke;
   opacity: 1;
   transition: opacity 0.3s ease;
   filter:
-    saturate(var(--audio-arc-saturation, 2))
-    brightness(var(--audio-arc-brightness, 0.68))
-    contrast(var(--audio-arc-contrast, 1.28));
+    saturate(var(--audio-timeline-saturation, 2))
+    brightness(var(--audio-timeline-brightness, 0.68))
+    contrast(var(--audio-timeline-contrast, 1.28));
 }
 
-.audio-live-gradient-start {
+.audio-timeline-gradient-start {
   stop-color: var(--gradient-start, #e1f2fb);
 }
 
-.audio-live-gradient-end {
+.audio-timeline-gradient-end {
   stop-color: var(--gradient-end, #e3f6f0);
 }
 
-.audio-controls-wrapper.is-radio #audio-live-day-gradient {
+.audio-controls-wrapper.is-radio #audio-timeline-gradient {
   animation: radio-gradient-flow 0.9s linear infinite;
 }
 
-.audio-live-strand-a {
-  stroke-dasharray: var(--audio-arc-dash) var(--audio-arc-gap);
+.audio-timeline-segment-a {
+  stroke-dasharray: var(--audio-timeline-dash) var(--audio-timeline-gap);
 }
 
 .audio-controls-wrapper {
-  --audio-arc-stroke: 2px;
-  --audio-arc-dash: 4px;
-  --audio-arc-gap: 4px;
+  --audio-timeline-stroke: 2px;
+  --audio-timeline-dash: 4px;
+  --audio-timeline-gap: 4px;
   transition:
-    --audio-arc-stroke 0.9s ease,
-    --audio-arc-dash 0.9s ease,
-    --audio-arc-gap 0.9s ease;
+    --audio-timeline-stroke 0.9s ease,
+    --audio-timeline-dash 0.9s ease,
+    --audio-timeline-gap 0.9s ease;
 }
 
-.audio-controls-wrapper[data-audio-band="full"] {
-  --audio-arc-stroke: 2px;
-  --audio-arc-dash: 4px;
-  --audio-arc-gap: 4px;
+.audio-controls-wrapper[data-audio-timeline-rate="full"] {
+  --audio-timeline-stroke: 2px;
+  --audio-timeline-dash: 4px;
+  --audio-timeline-gap: 4px;
 }
 
-.audio-controls-wrapper[data-audio-band="bass"] {
-  --audio-arc-stroke: 2.6px;
-  --audio-arc-dash: 6px;
-  --audio-arc-gap: 4px;
+.audio-controls-wrapper[data-audio-timeline-rate="bass"] {
+  --audio-timeline-stroke: 2.6px;
+  --audio-timeline-dash: 6px;
+  --audio-timeline-gap: 4px;
 }
 
-.audio-controls-wrapper[data-audio-band="mid"] {
-  --audio-arc-stroke: 2.25px;
-  --audio-arc-dash: 5px;
-  --audio-arc-gap: 3px;
+.audio-controls-wrapper[data-audio-timeline-rate="mid"] {
+  --audio-timeline-stroke: 2.25px;
+  --audio-timeline-dash: 5px;
+  --audio-timeline-gap: 3px;
 }
 
-.audio-controls-wrapper[data-audio-band="high"] {
-  --audio-arc-stroke: 1.35px;
-  --audio-arc-dash: 2px;
-  --audio-arc-gap: 4px;
+.audio-controls-wrapper[data-audio-timeline-rate="high"] {
+  --audio-timeline-stroke: 1.35px;
+  --audio-timeline-dash: 2px;
+  --audio-timeline-gap: 4px;
 }
 
 .audio-progress {
@@ -854,20 +854,20 @@ footer small {
   background: var(--theme-text-primary);
 }
 
-[data-theme-appearance="dark"] .audio-live-stream {
+[data-theme-appearance="dark"] .audio-timeline {
   color: color-mix(in srgb, var(--day-color, #edf6f4) 88%, white);
 }
 
-[data-theme-appearance="dark"] .audio-live-pole {
+[data-theme-appearance="dark"] .audio-timeline-rail {
   stroke: rgba(255, 255, 255, 0.3);
 }
 
-[data-theme-appearance="dark"] .audio-live-pole-halo {
+[data-theme-appearance="dark"] .audio-timeline-rail-halo {
   stroke: var(--theme-surface-glass-strong);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .audio-live-strand {
+  .audio-timeline-segment {
     animation: none;
   }
 }
@@ -899,24 +899,24 @@ footer small {
   display: none;
 }
 
-.audio-controls-wrapper.is-radio .audio-live-stream {
+.audio-controls-wrapper.is-radio .audio-timeline {
   display: block;
 }
 
-.audio-controls-wrapper.is-radio .audio-live-strand-a {
-  animation: radio-helix-flow 0.9s linear infinite;
+.audio-controls-wrapper.is-radio .audio-timeline-segment-a {
+  animation: audio-timeline-flow 0.9s linear infinite;
 }
 
-.audio-controls-wrapper.is-radio:not(.is-playing):not(.is-loading) .audio-live-strand {
+.audio-controls-wrapper.is-radio:not(.is-playing):not(.is-loading) .audio-timeline-segment {
   animation-play-state: paused;
   opacity: 0;
 }
 
-.audio-controls-wrapper.is-radio:not(.is-playing):not(.is-loading) #audio-live-day-gradient {
+.audio-controls-wrapper.is-radio:not(.is-playing):not(.is-loading) #audio-timeline-gradient {
   animation-play-state: paused;
 }
 
-@keyframes radio-helix-flow {
+@keyframes audio-timeline-flow {
   to { stroke-dashoffset: -16; }
 }
 
@@ -1571,9 +1571,9 @@ footer small {
   }
 
   :root,
-  :root.audio-reactive,
+  :root.audio-visuals-active,
   :root.is-manual-transition,
-  :root.audio-reactive.is-manual-transition {
+  :root.audio-visuals-active.is-manual-transition {
     transition-duration: 0.01s;
   }
 
@@ -2222,7 +2222,7 @@ footer small {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  /* Sweep sector: +/-25deg around the needle, matching the angle drift range in js/audio-reactive.js */
+  /* Sweep sector: +/-25deg around the needle, matching the angle drift range in js/audio-visuals.js */
   background: conic-gradient(from -25deg, rgba(27, 122, 112, 0.22) 0deg 50deg, transparent 50deg);
   transform: rotate(135deg);
   will-change: transform;

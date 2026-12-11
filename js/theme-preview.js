@@ -1,7 +1,7 @@
 /**
  * Inspector-only Light/Dark/Automatic appearance preview.
  * The module owns preview controls and manual transition timing; theme values remain
- * in color-change.js and audio values remain in audio-reactive.js.
+ * in color-change.js and audio values remain in audio-visuals.js.
  */
 (function (root, factory) {
   if (typeof define === 'function' && define.amd) {
