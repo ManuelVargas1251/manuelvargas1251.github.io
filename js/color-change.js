@@ -1,4 +1,4 @@
-// The single day-palette source for static and audio-reactive consumers.
+// The single day-palette source for static and audio visual consumers.
 const dayThemes = [
   {
     light: { accent: '#b83b68', gradient: { start: '#d8f3fe', end: '#fff3d1' } },
