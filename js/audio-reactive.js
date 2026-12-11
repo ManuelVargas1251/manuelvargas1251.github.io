@@ -66,6 +66,7 @@
   // Interpolated visual values
   let currentLoudness = 0;
   let currentBass = 0;
+  let currentArcEnergy = 0;
   let currentAlpha = BASELINE_ALPHA;
   let currentAngle = REST_ANGLE;
   let currentPos = REST_POS;
@@ -82,6 +83,50 @@
   let inspector = null;
   let themePreview = null;
   let appearanceScheduler = null;
+  let arcSpeedFrame = null;
+
+  function setArcBand(nextBand) {
+    const band = nextBand || 'full';
+    const controls = document.querySelector('.audio-controls-wrapper');
+    if (!controls) return;
+    controls.dataset.audioBand = band;
+
+    const targetRate = band === 'bass'
+      ? 0.9 / 1.3
+      : band === 'mid'
+        ? 0.9 / 0.95
+        : band === 'high'
+          ? 0.9 / 0.55
+          : 1;
+    const arcs = document.querySelectorAll('.audio-live-strand, #audio-live-day-gradient');
+    const animations = Array.from(arcs).flatMap(function (element) {
+      return element.getAnimations ? element.getAnimations() : [];
+    });
+    if (!animations.length) {
+      if (arcSpeedFrame) cancelAnimationFrame(arcSpeedFrame);
+      arcSpeedFrame = requestAnimationFrame(function () {
+        arcSpeedFrame = null;
+        setArcBand(band);
+      });
+      return;
+    }
+
+    if (arcSpeedFrame) cancelAnimationFrame(arcSpeedFrame);
+    const initialRates = animations.map(function (animation) { return animation.playbackRate; });
+    const startedAt = performance.now();
+    function ramp(timestamp) {
+      const progress = Math.min(1, (timestamp - startedAt) / 900);
+      const eased = progress * (2 - progress);
+      animations.forEach(function (animation, index) {
+        const rate = initialRates[index] + (targetRate - initialRates[index]) * eased;
+        if (animation.updatePlaybackRate) animation.updatePlaybackRate(rate);
+        else animation.playbackRate = rate;
+      });
+      if (progress < 1) arcSpeedFrame = requestAnimationFrame(ramp);
+      else arcSpeedFrame = null;
+    }
+    arcSpeedFrame = requestAnimationFrame(ramp);
+  }
 
   /**
    * Linear interpolation helper
@@ -207,6 +252,7 @@
     if (band === soloBand) return true;
     if (!audioEngine.setSolo(band)) return false;
     soloBand = band;
+    setArcBand(soloBand);
     if (window.Waves) window.Waves.setSolo(band);
     if (inspector) inspector.setSolo(band);
     return true;
@@ -254,6 +300,20 @@
     // Raw reactive values for extended CSS styling
     root.style.setProperty('--audio-loudness', currentLoudness.toFixed(3));
     root.style.setProperty('--audio-bass', currentBass.toFixed(3));
+    root.style.setProperty('--audio-arc-band', soloBand || 'full');
+    const darkness = Math.min(1, Math.max(
+      0,
+      parseFloat(getComputedStyle(root).getPropertyValue('--theme-darkness')) || 0
+    ));
+    root.style.setProperty('--audio-arc-saturation', (
+      lerp(2, 1.45, darkness) + currentArcEnergy * lerp(1, 0.8, darkness)
+    ).toFixed(3));
+    root.style.setProperty('--audio-arc-brightness', (
+      lerp(0.68, 1.35, darkness) + currentArcEnergy * lerp(0.16, 0.45, darkness)
+    ).toFixed(3));
+    root.style.setProperty('--audio-arc-contrast', (
+      lerp(1.28, 1.12, darkness) + currentArcEnergy * lerp(0.27, 0.25, darkness)
+    ).toFixed(3));
   }
 
   /**
@@ -270,9 +330,18 @@
     root.style.setProperty('--aurora-pos-a', `${REST_POS}%`);
     root.style.setProperty('--audio-loudness', '0');
     root.style.setProperty('--audio-bass', '0');
+    root.style.setProperty('--audio-arc-band', soloBand || 'full');
+    setArcBand(soloBand);
+    root.style.setProperty('--audio-arc-saturation',
+      document.documentElement.dataset.themeAppearance === 'dark' ? '1.45' : '2');
+    root.style.setProperty('--audio-arc-brightness',
+      document.documentElement.dataset.themeAppearance === 'dark' ? '1.35' : '0.68');
+    root.style.setProperty('--audio-arc-contrast',
+      document.documentElement.dataset.themeAppearance === 'dark' ? '1.12' : '1.28');
 
     currentLoudness = 0;
     currentBass = 0;
+    currentArcEnergy = 0;
     currentAlpha = BASELINE_ALPHA;
     currentAngle = REST_ANGLE;
     currentPos = REST_POS;
@@ -332,6 +401,23 @@
       currentLoudness = lerp(currentLoudness, targetLoudness, 0.14);
       currentBass = lerp(currentBass, targetBass, 0.20);
       const level = normalizeLevels();
+      const bandAverage = (start, end) => {
+        let total = 0;
+        for (let i = start; i <= end; i++) total += engine.data[i] || 0;
+        return total / ((end - start + 1) * 255);
+      };
+      const targetArcEnergy = soloBand === 'bass'
+        ? level.bass
+        : soloBand === 'mid'
+          ? Math.min(1, bandAverage(4, 15) * 2.2)
+          : soloBand === 'high'
+            ? Math.min(1, bandAverage(16, engine.data.length - 1) * 4)
+            : Math.min(1, level.bass * 0.7 + level.loud * 0.3);
+      currentArcEnergy = lerp(
+        currentArcEnergy,
+        targetArcEnergy,
+        targetArcEnergy > currentArcEnergy ? 0.35 : 0.08
+      );
 
       const targetAlpha = Math.min(MAX_ALPHA, BASELINE_ALPHA + level.loud * 0.02 + level.bass * 0.06);
       // Fast attack on kicks, slower release
@@ -359,6 +445,7 @@
       // Decay to the static resting state, then stop the loop
       currentLoudness = lerp(currentLoudness, 0, 0.15);
       currentBass = lerp(currentBass, 0, 0.15);
+      currentArcEnergy = lerp(currentArcEnergy, 0, 0.12);
       currentAlpha = lerp(currentAlpha, BASELINE_ALPHA, 0.12);
       currentSpeed = lerp(currentSpeed, BASE_SPEED, 0.1);
       currentAngle = lerp(currentAngle, REST_ANGLE, 0.1);
