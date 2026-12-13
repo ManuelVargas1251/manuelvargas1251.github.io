@@ -19,9 +19,9 @@
 
     function apply() {
       if (mode !== 'automatic') return;
-      const current = options.getCurrentTheme();
-      const scheduled = options.resolveSchedule(new Date());
-      options.applyTheme(current.dayIndex, scheduled.appearance, scheduled.darkness);
+      const now = new Date();
+      const scheduled = options.resolveSchedule(now);
+      options.applyTheme(now.getDay(), scheduled.appearance, scheduled.darkness);
       document.documentElement.dataset.themeMode = mode;
     }
 
