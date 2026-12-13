@@ -8,7 +8,6 @@
 
   const MOBILE_MAX_WIDTH = 768;
   const userAgent = navigator.userAgent || '';
-  const iPhone = /iPhone/i.test(userAgent);
 
   function isMobileDevice() {
     const uaMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent);
@@ -32,8 +31,8 @@
   }
 
   window.Device = {
+    // Device classification is stable; viewport matching remains responsive to resizing.
     isMobile: function () { return mobile; },
-    isIPhone: function () { return iPhone; },
     matchesMobileViewport: matchesMobileViewport
   };
 })();
