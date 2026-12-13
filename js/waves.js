@@ -12,7 +12,6 @@
 
   // Half-resolution buffer; CSS scales it up and the soft shapes hide the difference
   const RENDER_SCALE = 0.5;
-  const MOBILE_QUERY = '(max-width: 768px)';
   const MIN_CHANNEL = 214;
   const MAX_ALPHA = 0.35;
   const FADE_RATE = 0.08;
@@ -76,8 +75,6 @@
   let barCount = BARS_DESKTOP;
   let edges = null;
   let edgesKey = '';
-  const mobileQuery = window.matchMedia ? window.matchMedia(MOBILE_QUERY) : null;
-
   function pastel(rgb, mixAmount) {
     function mix(c) {
       return Math.min(255, Math.max(MIN_CHANNEL, Math.round(c * (1 - mixAmount) + 255 * mixAmount)));
@@ -144,7 +141,7 @@
 
   function resize() {
     if (!canvas) return;
-    const nextMobile = mobileQuery ? mobileQuery.matches : false;
+    const nextMobile = window.Device.matchesMobileViewport();
     const nextWidth = Math.max(1, Math.round(canvas.clientWidth * RENDER_SCALE));
     const nextHeight = Math.max(1, Math.round(canvas.clientHeight * RENDER_SCALE));
 

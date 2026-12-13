@@ -7,15 +7,19 @@
   'use strict';
 
   const MOBILE_MAX_WIDTH = 768;
+  const userAgent = navigator.userAgent || '';
 
   function isMobileDevice() {
-    const ua = navigator.userAgent || '';
-    const uaMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+    const uaMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent);
     // iPadOS reports a desktop Safari user agent but is touch-only
-    const iPadOS = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+    const iPadOS = /Macintosh/.test(userAgent) && navigator.maxTouchPoints > 1;
     // A narrow window alone (desktop resize) does not count; it must also be a touch device
     const touchNarrow = navigator.maxTouchPoints > 0 && window.innerWidth <= MOBILE_MAX_WIDTH;
     return uaMobile || iPadOS || touchNarrow;
+  }
+
+  function matchesMobileViewport() {
+    return window.innerWidth <= MOBILE_MAX_WIDTH;
   }
 
   // Evaluated once so the layout does not change mid-session
@@ -26,5 +30,9 @@
     root.classList.add('is-mobile-device');
   }
 
-  window.Device = { isMobile: function () { return mobile; } };
+  window.Device = {
+    // Device classification is stable; viewport matching remains responsive to resizing.
+    isMobile: function () { return mobile; },
+    matchesMobileViewport: matchesMobileViewport
+  };
 })();

@@ -55,7 +55,7 @@
     const links = siteNav.querySelectorAll('a');
     links.forEach(function (link) {
       link.addEventListener('click', function () {
-        if (window.innerWidth <= 768) {
+        if (window.Device.matchesMobileViewport()) {
           closeNav();
         }
       });
@@ -63,7 +63,7 @@
 
     // Reset state on window resize past mobile breakpoint
     window.addEventListener('resize', function () {
-      if (window.innerWidth > 768 && siteNav.classList.contains('is-open')) {
+      if (!window.Device.matchesMobileViewport() && siteNav.classList.contains('is-open')) {
         closeNav();
       }
     });
